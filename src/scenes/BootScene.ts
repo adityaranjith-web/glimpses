@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CAMPUS_MAP, GAME_HEIGHT, GAME_WIDTH, SCENE, TILESET_IMAGE, interiorKey } from '../config';
+import { createLightTextures } from '../systems/Lighting';
 import tilesetUrl from '../maps/tileset.png';
 import campusUrl from '../maps/campus.json?url';
 
@@ -30,6 +31,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
+    createLightTextures(this);
     this.scene.start(SCENE.Title);
   }
 }

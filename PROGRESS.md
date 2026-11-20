@@ -18,6 +18,20 @@
 - Debug minimap on **M** (dev builds only): whole map, zone names and player position.
 - `tools/generate-maps.mjs` (`npm run gen:maps`) builds the tileset, campus and interiors.
 
+- Day/night system:
+  - In-game clock (`src/systems/GameState.ts`, constants in `CLOCK` in `src/config.ts`). Day 1 starts 8:00 AM.
+    By day 1 real second = 3 game minutes; at night 1 second = 1 minute (night = 6 real minutes).
+  - DAY: full brightness, 3 NPCs (Pip, Moss, Wren; dialogue in `src/data/npcs.ts`), talk with E / Space.
+    Task: Moss asks you to fetch his file from the Academic courtyard (walk through a wing passage),
+    then return it. Task line shows top-left.
+  - DUSK: light fades from 9 PM to 11 PM. NIGHT (11 PM - 5 AM): NPCs gone, screen dark except stepped
+    flashlight rings that follow the facing direction (also inside buildings). Facing is shown by a dark nub on the player.
+  - Clock top-right (turns orange in the last hour before 11 PM, blue at night). Banners for night start and tasks.
+  - Reaching 5:00 AM ends the night: fade, "You survived Night N", then Day N+1.
+  - Ambient audio is generated with Web Audio (no files, nothing to license): drifting wind + faint 60 Hz hum,
+    louder at night; indoors the wind is muffled and the hum louder. Hooks: `AmbientAudio.setNight/setIndoors`.
+  - Debug (dev only): **T** jumps to 5 min before the next day/night change; M = minimap.
+
 ## Notes
 - The generator is a one-off bootstrap: it OVERWRITES `src/maps/`. Once you edit in Tiled, don't re-run it.
 - To edit in Tiled: open `src/maps/campus.json` (tileset `tileset.png` is in the same folder). New interiors
@@ -30,7 +44,8 @@
 
 ## Next
 - Integer-only (pixel-perfect) scaling instead of FIT.
-- Day/night phases, flashlight radius at night.
+- Night danger: rules notice, entities, what happens if you break a rule.
+- 8-bit memory interlude minigame after each night (hook: the 'dawn' event in HudScene).
 - GLIMPSE mechanic + battery meter.
-- Night rules notice.
+- Real sound design and NPC art replace the placeholders.
 - Decide how much of the campus is open at the start (the Central ring is the final area).

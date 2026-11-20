@@ -435,6 +435,20 @@ const gateDoor = buildings.find((b) => b.key === 'gate').door;
 const spawn = { x: (gateDoor.first[0] - 3) * TS + TS / 2, y: (gateDoor.first[1] + 1) * TS };
 const spawns = [pointObj('player_start', 'spawn', spawn.x, spawn.y)];
 
+// NPCs (day only) and the task item. Positions in reference px, snapped to a tile centre.
+// `id` matches an entry in src/data/npcs.ts.
+const placeOnTile = (name, type, refX, refY, props) => {
+  const tx = t(refX), ty = t(refY);
+  if (grid[idx(tx, ty)] === WALL || grid[idx(tx, ty)] === FOREST) throw new Error(`${name} is on a solid tile`);
+  return pointObj(name, type, tx * TS + TS / 2, ty * TS + TS / 2, props);
+};
+const npcs = [
+  placeOnTile('Pip', 'npc', 1425, 622, [P('id', 'pip')]), // near the Main Gate
+  placeOnTile('Moss', 'npc', 870, 746, [P('id', 'moss')]), // outside the Academic Blocks
+  placeOnTile('Wren', 'npc', 660, 323, [P('id', 'wren')]), // along the Hostel Blocks road
+];
+const items = [placeOnTile('lost_file', 'item', 800, 628, [P('id', 'lost_file')])]; // Academic courtyard
+
 // ---- walk-time check (BFS on 4-neighbour tile grid, the way the player moves) ----
 const walkable = (i) => grid[i] !== WALL && grid[i] !== FOREST;
 function bfs(sx, sy) {
@@ -476,7 +490,7 @@ TILES.forEach((tile, i) => {
 writePng(join(OUT, 'tileset.png'), TS * TILES.length, TS, png);
 writeFileSync(
   join(OUT, 'campus.json'),
-  JSON.stringify(tiledMap({ w: W, h: H, data: Array.from(grid), objectLayers: { zones, doors, spawns }, props: [P('title', 'GLIMPSES campus')] })),
+  JSON.stringify(tiledMap({ w: W, h: H, data: Array.from(grid), objectLayers: { zones, doors, spawns, npcs, items }, props: [P('title', 'GLIMPSES campus')] })),
 );
 
 // =====================================================================================

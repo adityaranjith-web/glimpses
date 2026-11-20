@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT, SCENE } from '../config';
+import { gameState } from '../systems/GameState';
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
@@ -27,6 +28,9 @@ export class TitleScene extends Phaser.Scene {
 
     this.tweens.add({ targets: prompt, alpha: 0.2, duration: 900, yoyo: true, repeat: -1 });
 
-    this.input.keyboard?.once('keydown-ENTER', () => this.scene.start(SCENE.Game));
+    this.input.keyboard?.once('keydown-ENTER', () => {
+      gameState.reset(); // new game: Day 1, 8:00 AM
+      this.scene.start(SCENE.Game);
+    });
   }
 }
