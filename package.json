@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "gen:maps": "node tools/generate-maps.mjs"
+    "gen:maps": "node tools/generate-maps.mjs",
+    "gen:art": "node tools/generate-art.mjs",
+    "check:palette": "node tools/check-palette.mjs"
   },
   "dependencies": {
     "phaser": "^4.2.1"

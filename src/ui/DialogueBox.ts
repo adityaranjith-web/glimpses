@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { DEPTH, GAME_HEIGHT, GAME_WIDTH } from '../config';
 
 const CHARS_PER_SEC = 45;
 
@@ -28,7 +28,7 @@ export class DialogueBox {
       lineSpacing: 2,
     });
     this.hint = scene.add.text(GAME_WIDTH - 10, y + h - 4, 'E', { fontFamily: 'monospace', fontSize: '8px', color: '#8a8498' }).setOrigin(1, 1);
-    this.container = scene.add.container(0, 0, [bg, this.nameText, this.body, this.hint]).setScrollFactor(0).setDepth(900).setVisible(false);
+    this.container = scene.add.container(0, 0, [bg, this.nameText, this.body, this.hint]).setScrollFactor(0).setDepth(DEPTH.dialogue).setVisible(false);
   }
 
   open(speaker: string, pages: string[], onClose?: () => void): void {

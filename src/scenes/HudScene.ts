@@ -22,6 +22,7 @@ export class HudScene extends Phaser.Scene {
   private fade!: Phaser.GameObjects.Rectangle;
   private fadeText!: Phaser.GameObjects.Text;
   private ambient: AmbientAudio | null = null;
+  private nextFirework = 0;
 
   constructor() {
     super(SCENE.Hud);
@@ -73,6 +74,18 @@ export class HudScene extends Phaser.Scene {
 
     this.ambient?.setNight(gameState.darkness);
     this.ambient?.setIndoors(gameState.indoors);
+    this.fireworks(_time);
+  }
+
+  // Distant fireworks from the villages outside, at dusk and night: a flash, then the bang arrives later.
+  private fireworks(time: number): void {
+    if (gameState.darkness < 0.4 || gameState.paused) return;
+    if (this.nextFirework === 0) this.nextFirework = time + 2000;
+    if (time < this.nextFirework) return;
+    this.nextFirework = time + 3000 + Math.random() * 9000;
+    const strength = 0.4 + Math.random() * 0.6;
+    gameState.events.emit('firework', { strength });
+    this.time.delayedCall(300 + Math.random() * 1200, () => this.ambient?.crack(strength));
   }
 
   private showBanner(text: string, ms: number): void {

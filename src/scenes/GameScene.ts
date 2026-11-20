@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
-import { CAMPUS_MAP, DEBUG, Facing, SCENE, TILESET_IMAGE, TILESET_NAME } from '../config';
+import { CAMPUS_MAP, DEBUG, DEPTH, Facing, SCENE } from '../config';
 import { NPCS } from '../data/npcs';
 import { Npc } from '../entities/Npc';
 import { Player } from '../entities/Player';
 import { gameState } from '../systems/GameState';
 import { Lighting } from '../systems/Lighting';
+import { buildMap } from '../systems/MapVisuals';
+import { Particles } from '../systems/Particles';
+import type { TileAnimator } from '../systems/TileAnimator';
 import { DialogueBox } from '../ui/DialogueBox';
 import { Minimap } from '../ui/Minimap';
 
@@ -24,6 +27,8 @@ const TALK_DISTANCE = 26; // px between centres
 export class GameScene extends Phaser.Scene {
   private player!: Player;
   private lighting!: Lighting;
+  private particles!: Particles;
+  private animator!: TileAnimator;
   private minimap?: Minimap;
   private dialogue!: DialogueBox;
   private npcs: Npc[] = [];
@@ -45,10 +50,8 @@ export class GameScene extends Phaser.Scene {
     gameState.indoors = false;
     if (!this.scene.isActive(SCENE.Hud)) this.scene.launch(SCENE.Hud);
 
-    const map = this.make.tilemap({ key: CAMPUS_MAP });
-    const tileset = map.addTilesetImage(TILESET_NAME, TILESET_IMAGE)!;
-    const ground = map.createLayer('ground', tileset, 0, 0) as Phaser.Tilemaps.TilemapLayer;
-    ground.setCollisionByProperty({ collides: true });
+    const { map, ground, animator, lights } = buildMap(this, CAMPUS_MAP);
+    this.animator = animator;
 
     // Player start: coming back out of a building, or the start point at the Main Gate.
     const start = map.findObject('spawns', (o) => o.name === 'player_start');
@@ -78,7 +81,7 @@ export class GameScene extends Phaser.Scene {
     }
     const item = map.getObjectLayer('items')?.objects.find((o) => prop(o, 'id') === 'lost_file');
     if (item) {
-      this.fileItem = this.add.rectangle(item.x!, item.y!, 8, 10, 0x4a7fe0).setStrokeStyle(1, 0xffffff).setDepth(8);
+      this.fileItem = this.add.rectangle(item.x!, item.y!, 8, 10, 0x438b88).setStrokeStyle(1, 0x83b3b0).setDepth(DEPTH.entity(item.y! + 5));
       this.physics.add.existing(this.fileItem, true);
       this.physics.add.overlap(this.player.sprite, this.fileItem, () => this.collectFile());
     }
@@ -87,7 +90,8 @@ export class GameScene extends Phaser.Scene {
     const kb = this.input.keyboard!;
     this.talkKeys = [kb.addKey('E'), kb.addKey('SPACE')];
 
-    this.lighting = new Lighting(this, this.player.sprite, this.player.facing);
+    this.lighting = new Lighting(this, this.player.sprite, this.player.facing, lights, true);
+    this.particles = new Particles(this, lights.filter((l) => !l.flicker), true);
 
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     (this.player.sprite.body as Phaser.Physics.Arcade.Body).setCollideWorldBounds(true);
@@ -150,7 +154,9 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  update(_time: number, delta: number): void {
+  update(time: number, delta: number): void {
+    this.animator.update(time);
+    this.particles.update(time, delta);
     const day = !gameState.isNight;
     for (const n of this.npcs) n.setPresent(day);
     this.fileItem?.setVisible(gameState.task === 'active');

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH, TILE, TILESET_IMAGE } from '../config';
+import { DEPTH, GAME_HEIGHT, GAME_WIDTH, TILE, TILESET_IMAGE } from '../config';
 
 type ZoneLabel = { outline: Phaser.GameObjects.Rectangle; text: Phaser.GameObjects.Text };
 
@@ -42,8 +42,8 @@ export class Minimap {
       .rectangle(this.ox - 1, this.oy - 1, mapW + 2, mapH + 2)
       .setOrigin(0)
       .setStrokeStyle(1, 0xffffff, 0.6);
-    this.container = scene.add.container(0, 0, [bg, img, frame]).setScrollFactor(0).setDepth(1000).setVisible(false);
-    this.marker = scene.add.rectangle(0, 0, 3, 3, 0xff4040).setScrollFactor(0).setDepth(1001).setVisible(false);
+    this.container = scene.add.container(0, 0, [bg, img, frame]).setScrollFactor(0).setDepth(DEPTH.minimap).setVisible(false);
+    this.marker = scene.add.rectangle(0, 0, 3, 3, 0xff4040).setScrollFactor(0).setDepth(DEPTH.minimap + 1).setVisible(false);
 
     const zones = map.getObjectLayer('zones')?.objects ?? [];
     this.labels = zones.map((z) => {
@@ -56,13 +56,13 @@ export class Minimap {
         .setOrigin(0)
         .setStrokeStyle(1, 0xffffff, 0.35)
         .setScrollFactor(0)
-        .setDepth(1001)
+        .setDepth(DEPTH.minimap + 1)
         .setVisible(false);
       const text = scene.add
         .text(x + w / 2, y + h / 2, z.name, { fontFamily: 'monospace', fontSize: '8px', color: '#ffffff', stroke: '#000000', strokeThickness: 2 })
         .setOrigin(0.5)
         .setScrollFactor(0)
-        .setDepth(1002)
+        .setDepth(DEPTH.minimap + 2)
         .setVisible(false);
       return { outline, text };
     });

@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
-import { Facing, SCENE, TILESET_IMAGE, TILESET_NAME, interiorKey } from '../config';
+import { Facing, SCENE, interiorKey } from '../config';
 import { Player } from '../entities/Player';
 import { gameState } from '../systems/GameState';
 import { Lighting } from '../systems/Lighting';
+import { buildMap } from '../systems/MapVisuals';
+import { Particles } from '../systems/Particles';
+import type { TileAnimator } from '../systems/TileAnimator';
 
 interface InteriorData {
   id: string;
@@ -16,6 +19,8 @@ interface InteriorData {
 export class InteriorScene extends Phaser.Scene {
   private player!: Player;
   private lighting!: Lighting;
+  private particles!: Particles;
+  private animator!: TileAnimator;
   private info!: InteriorData;
   private leaving = false;
 
@@ -32,10 +37,8 @@ export class InteriorScene extends Phaser.Scene {
     gameState.indoors = true;
     if (!this.scene.isActive(SCENE.Hud)) this.scene.launch(SCENE.Hud);
 
-    const map = this.make.tilemap({ key: interiorKey(this.info.id) });
-    const tileset = map.addTilesetImage(TILESET_NAME, TILESET_IMAGE)!;
-    const ground = map.createLayer('ground', tileset, 0, 0) as Phaser.Tilemaps.TilemapLayer;
-    ground.setCollisionByProperty({ collides: true });
+    const { map, ground, animator, lights } = buildMap(this, interiorKey(this.info.id));
+    this.animator = animator;
     this.cameras.main.setBackgroundColor('#000000');
 
     const start = map.findObject('spawns', (o) => o.name === 'player_start')!;
@@ -53,7 +56,8 @@ export class InteriorScene extends Phaser.Scene {
     this.physics.add.existing(zone, true);
     this.physics.add.overlap(this.player.sprite, zone, () => this.leave());
 
-    this.lighting = new Lighting(this, this.player.sprite, this.player.facing);
+    this.lighting = new Lighting(this, this.player.sprite, this.player.facing, lights, false);
+    this.particles = new Particles(this, [], false);
 
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     this.cameras.main.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
@@ -75,7 +79,9 @@ export class InteriorScene extends Phaser.Scene {
     );
   }
 
-  update(): void {
+  update(time: number, delta: number): void {
+    this.animator.update(time);
+    this.particles.update(time, delta);
     this.player.update();
     this.lighting.setFacing(this.player.facing);
   }

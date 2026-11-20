@@ -27,19 +27,35 @@ export const CLOCK = {
   nightMinutesPerSecond: 1, // ... and 1 in-game minute at night (a night lasts 6 real minutes)
 };
 
-// Flashlight (px). Each ring is a visibility step, so the light looks pixel-art rather than smooth.
+// Night lighting (px). Lights are drawn in 3 stepped rings so they look pixel-art, not smooth.
 export const LIGHT = {
-  beamOffset: 30, // distance from the player to the centre of the beam circle
-  beam: [30, 46, 58], // radii of the clear / dim / faint rings
-  ambient: [12, 18, 24], // small light around the player
-  darkness: 0.97, // opacity of the night overlay
+  nightAlpha: 0.93, // opacity of the night overlay at full darkness
+  playerAmbient: 22, // radius of the small light around the player
+  beamRadius: 34, // the player's torch circle...
+  beamOffset: 28, // ...centred this far ahead in the facing direction
+  diyaRadius: 24,
 };
 
-export const lightKey = (facing: Facing) => `light-${facing}`;
 export type Facing = 'up' | 'down' | 'left' | 'right';
 
+// Draw order. Map layers use 0-5; characters and props are y-sorted in between; then the night.
+export const DEPTH = {
+  entity: (bottomY: number) => 10 + bottomY / 100, // feet position decides who is in front
+  dust: 790,
+  night: 800,
+  aboveNight: 801, // moths, firework sparks (they glow)
+  dialogue: 900,
+  minimap: 1000,
+};
+
 // Asset keys
-export const TILESET_IMAGE = 'tileset-image'; // the tileset.png texture
-export const TILESET_NAME = 'placeholder'; // tileset name inside the Tiled JSON
+export const TILESET_IMAGE = 'tileset-image'; // src/maps/tileset.png: logic tiles (collision, minimap)
+export const TILESET_NAME = 'placeholder'; // its name inside the Tiled JSON
+export const ART_TILES = 'campus-tiles'; // assets/placeholder/tiles/campus_tiles.png
+export const ART_TILESET_NAME = 'campus_tiles';
+export const DIYA_TILE = 88; // slot of the animated diya in campus_tiles (tools/lib/layout.mjs)
+export const VISUAL_LAYERS = ['base', 'paths', 'courtyards', 'forest', 'decor', 'buildings'];
+export const propKey = (name: string) => `prop-${name}`;
+export const particleKey = (name: string) => `particle-${name}`;
 export const CAMPUS_MAP = 'campus';
 export const interiorKey = (id: string) => `interior_${id}`;

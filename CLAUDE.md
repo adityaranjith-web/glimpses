@@ -1,5 +1,7 @@
 # GLIMPSES — Game Design Rules
 
+**Always read STORY.md and ART.md before building any story, level, or art feature.**
+
 ## Concept
 - 2D TOP-DOWN pixel horror exploration game (NOT a platformer).
 - Inspired in feel by top-down pixel RPG exploration and short 8-bit interlude minigames between nights. All characters, art, music, names and UI must be 100% original.

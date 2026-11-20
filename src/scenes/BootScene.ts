@@ -1,15 +1,15 @@
 import Phaser from 'phaser';
-import { CAMPUS_MAP, GAME_HEIGHT, GAME_WIDTH, SCENE, TILESET_IMAGE, interiorKey } from '../config';
-import { createLightTextures } from '../systems/Lighting';
+import { ART_TILES, CAMPUS_MAP, GAME_HEIGHT, GAME_WIDTH, SCENE, TILESET_IMAGE, interiorKey, particleKey, propKey } from '../config';
 import tilesetUrl from '../maps/tileset.png';
 import campusUrl from '../maps/campus.json?url';
+import artTilesUrl from '../../assets/placeholder/tiles/campus_tiles.png';
 
 // Every interior map in src/maps/interiors/<id>.json is loaded automatically.
-const interiorUrls = import.meta.glob<string>('../maps/interiors/*.json', {
-  query: '?url',
-  import: 'default',
-  eager: true,
-});
+const interiorUrls = import.meta.glob<string>('../maps/interiors/*.json', { query: '?url', import: 'default', eager: true });
+// Every prop and particle PNG in assets/placeholder/ is loaded automatically (key = file name).
+const propUrls = import.meta.glob<string>('../../assets/placeholder/props/*.png', { query: '?url', import: 'default', eager: true });
+const particleUrls = import.meta.glob<string>('../../assets/placeholder/particles/*.png', { query: '?url', import: 'default', eager: true });
+const baseName = (path: string) => path.split('/').pop()!.replace(/\.(json|png)$/, '');
 
 // Loads assets, then starts the title.
 export class BootScene extends Phaser.Scene {
@@ -19,19 +19,22 @@ export class BootScene extends Phaser.Scene {
 
   preload(): void {
     this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Loading...', { fontFamily: 'monospace', fontSize: '8px', color: '#8a8498' })
+      .text(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Loading...', { fontFamily: 'monospace', fontSize: '8px', color: '#83b3b0' })
       .setOrigin(0.5);
 
     this.load.image(TILESET_IMAGE, tilesetUrl);
+    this.load.image(ART_TILES, artTilesUrl);
     this.load.tilemapTiledJSON(CAMPUS_MAP, campusUrl);
-    for (const [path, url] of Object.entries(interiorUrls)) {
-      const id = path.split('/').pop()!.replace('.json', '');
-      this.load.tilemapTiledJSON(interiorKey(id), url);
+    for (const [path, url] of Object.entries(interiorUrls)) this.load.tilemapTiledJSON(interiorKey(baseName(path)), url);
+    for (const [path, url] of Object.entries(propUrls)) this.load.image(propKey(baseName(path)), url);
+    for (const [path, url] of Object.entries(particleUrls)) {
+      const name = baseName(path);
+      if (name === 'moth') this.load.spritesheet(particleKey(name), url, { frameWidth: 3, frameHeight: 3 });
+      else this.load.image(particleKey(name), url);
     }
   }
 
   create(): void {
-    createLightTextures(this);
     this.scene.start(SCENE.Title);
   }
 }

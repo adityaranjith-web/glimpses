@@ -9,6 +9,7 @@ export class AmbientAudio {
   private readonly windGain: GainNode;
   private readonly windFilter: BiquadFilterNode;
   private readonly humGain: GainNode;
+  private readonly out: AudioNode;
   private night = 0;
   private indoors = false;
 
@@ -19,6 +20,7 @@ export class AmbientAudio {
 
   private constructor(ctx: AudioContext, destination: AudioNode) {
     this.ctx = ctx;
+    this.out = destination;
 
     // --- wind ---
     const seconds = 4;
@@ -70,6 +72,36 @@ export class AmbientAudio {
     g.gain.value = depth;
     osc.connect(g).connect(param);
     osc.start();
+  }
+
+  /** A distant cracker / firework bang (filtered noise burst plus a low thump). volume 0..1 */
+  crack(volume: number): void {
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 0.4);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = this.indoors ? 500 : 1400; // far away and through walls = duller
+    const g = ctx.createGain();
+    const level = 0.12 * volume * (this.indoors ? 0.4 : 1);
+    g.gain.setValueAtTime(level, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    src.connect(filter).connect(g).connect(this.out);
+    src.start(t);
+    const thump = ctx.createOscillator();
+    thump.frequency.setValueAtTime(90, t);
+    thump.frequency.exponentialRampToValueAtTime(40, t + 0.25);
+    const tg = ctx.createGain();
+    tg.gain.setValueAtTime(level * 0.8, t);
+    tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    thump.connect(tg).connect(this.out);
+    thump.start(t);
+    thump.stop(t + 0.35);
   }
 
   /** 0 = day, 1 = full night. */

@@ -2,7 +2,8 @@
 //
 //   npm run gen:maps
 //
-// Output: src/maps/tileset.png, src/maps/campus.json, src/maps/interiors/*.json
+// Output: src/maps/tileset.png (logic colours), src/maps/campus.json, src/maps/interiors/*.json
+// Art comes from assets/placeholder/ (npm run gen:art). Tile slots: tools/lib/layout.mjs.
 //
 // WARNING: this OVERWRITES those files. Once you start editing the maps in Tiled, stop
 // running this script (or copy your edits somewhere first).
@@ -12,127 +13,188 @@
 // shapes are simplified, merged and compressed (see CLAUDE.md, Map rules).
 
 import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
-import { deflateSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writePng } from './lib/png.mjs';
+import { rgb } from './lib/palette.mjs';
+import { T, ANIMATIONS, PROPS, SHEET_COLUMNS, SHEET_ROWS } from './lib/layout.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'src', 'maps');
 const TS = 16; // tile size in px
 const PLAYER_SPEED = 70; // keep in sync with src/config.ts
 
-// ---- tiles (gid = tileset id + 1) -------------------------------------------------
-const GRASS = 1, PATH = 2, WALL = 3, FLOOR = 4, COURT = 5, DOOR = 6, FOREST = 7;
+// ---- logic tiles (layer "ground": gameplay only, hidden in game) ------------------
+// gid = id + 1. Collision comes from this layer. The visible art is on the other layers.
+const GRASS = 1, PATH = 2, WALL = 3, FLOOR = 4, COURT = 5, DOOR = 6, FOREST = 7, PROP = 8;
 const TILES = [
-  { name: 'grass', rgb: [0x2e, 0x5a, 0x2c], collides: false },
-  { name: 'path', rgb: [0x9a, 0x92, 0x7c], collides: false },
-  { name: 'wall', rgb: [0x5a, 0x4e, 0x6e], collides: true },
-  { name: 'floor', rgb: [0x7a, 0x66, 0x55], collides: false },
-  { name: 'courtyard', rgb: [0x6f, 0x93, 0x58], collides: false },
-  { name: 'door', rgb: [0xd0, 0x92, 0x38], collides: false },
-  { name: 'forest', rgb: [0x14, 0x26, 0x18], collides: true },
+  { name: 'grass', hex: '#445d46', collides: false },
+  { name: 'path', hex: '#a18463', collides: false },
+  { name: 'wall', hex: '#655269', collides: true },
+  { name: 'floor', hex: '#70706e', collides: false },
+  { name: 'courtyard', hex: '#5b6d4e', collides: false },
+  { name: 'door', hex: '#a56850', collides: false },
+  { name: 'forest', hex: '#262d2f', collides: true },
+  { name: 'prop', hex: '#904a40', collides: true },
 ];
 
-// ---- PNG writer (no dependencies) -------------------------------------------------
-const crcTable = new Uint32Array(256).map((_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-const crc32 = (buf) => {
-  let c = 0xffffffff;
-  for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-};
-const chunk = (type, data) => {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const td = Buffer.concat([Buffer.from(type), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(td));
-  return Buffer.concat([len, td, crc]);
-};
-function writePng(file, w, h, rgba) {
-  const raw = Buffer.alloc((w * 4 + 1) * h);
-  for (let y = 0; y < h; y++) {
-    raw[y * (w * 4 + 1)] = 0;
-    rgba.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4);
-  }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
-  writeFileSync(
-    file,
-    Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      chunk('IHDR', ihdr),
-      chunk('IDAT', deflateSync(raw)),
-      chunk('IEND', Buffer.alloc(0)),
-    ]),
-  );
-}
+// ---- tilesets -------------------------------------------------------------------
+const LOGIC_FIRSTGID = 1;
+const ART_FIRSTGID = LOGIC_FIRSTGID + TILES.length; // campus_tiles.png
+const ART_COUNT = SHEET_COLUMNS * SHEET_ROWS;
+const PROPS_FIRSTGID = ART_FIRSTGID + ART_COUNT; // image collection, one PNG per prop
+const PROP_NAMES = Object.keys(PROPS);
+const art = (id) => ART_FIRSTGID + id;
+const propGid = (name) => PROPS_FIRSTGID + PROP_NAMES.indexOf(name);
 
-// ---- Tiled JSON helpers -----------------------------------------------------------
-const tilesetJson = () => ({
-  columns: TILES.length,
-  firstgid: 1,
-  image: 'tileset.png',
-  imageheight: TS,
-  imagewidth: TS * TILES.length,
-  margin: 0,
-  name: 'placeholder',
-  spacing: 0,
-  tilecount: TILES.length,
-  tileheight: TS,
-  tilewidth: TS,
+const logicTileset = () => ({
+  columns: TILES.length, firstgid: LOGIC_FIRSTGID, image: 'tileset.png', imageheight: TS, imagewidth: TS * TILES.length,
+  margin: 0, name: 'placeholder', spacing: 0, tilecount: TILES.length, tileheight: TS, tilewidth: TS,
   tiles: TILES.map((t, id) => ({ id, type: t.name, properties: [{ name: 'collides', type: 'bool', value: t.collides }] })),
 });
+
+// Corner wang sets ("terrain sets" in Tiled): paint them with Tiled's Terrain Brush.
+const wangset = (name, color, tileOf) => ({
+  name, type: 'corner', tile: -1, properties: [],
+  colors: [{ color, name, probability: 1, tile: tileOf(15), properties: [] }],
+  wangtiles: Array.from({ length: 15 }, (_, i) => {
+    const m = i + 1;
+    const c = (bit) => (m & bit ? 1 : 0);
+    return { tileid: tileOf(m), wangid: [0, c(2), 0, c(4), 0, c(8), 0, c(1)] };
+  }),
+});
+const artTileset = () => ({
+  columns: SHEET_COLUMNS, firstgid: ART_FIRSTGID, image: '../../assets/placeholder/tiles/campus_tiles.png',
+  imageheight: SHEET_ROWS * TS, imagewidth: SHEET_COLUMNS * TS, margin: 0, name: 'campus_tiles', spacing: 0,
+  tilecount: ART_COUNT, tileheight: TS, tilewidth: TS,
+  tiles: ANIMATIONS.map((a) => ({ id: a.tile, animation: a.frames.map((f) => ({ tileid: f, duration: a.duration })) })),
+  wangsets: [
+    wangset('Path', '#a18463', T.path),
+    wangset('Courtyard', '#5b6d4e', T.court),
+    wangset('Forest', '#262d2f', T.forest),
+    wangset('Roof', '#655269', T.roof),
+  ],
+});
+const propsTileset = () => {
+  const maxW = Math.max(...PROP_NAMES.map((n) => PROPS[n].w)), maxH = Math.max(...PROP_NAMES.map((n) => PROPS[n].h));
+  return {
+    columns: 0, firstgid: PROPS_FIRSTGID, grid: { height: 1, orientation: 'orthogonal', width: 1 }, margin: 0, name: 'props',
+    spacing: 0, tilecount: PROP_NAMES.length, tileheight: maxH, tilewidth: maxW,
+    tiles: PROP_NAMES.map((n, id) => ({
+      id, image: `../../assets/placeholder/props/${n}.png`, imagewidth: PROPS[n].w, imageheight: PROPS[n].h, type: n,
+      properties: [{ name: 'solid', type: 'bool', value: PROPS[n].solid }],
+    })),
+  };
+};
+
 const P = (name, value) => ({
   name,
   type: typeof value === 'number' ? 'int' : typeof value === 'boolean' ? 'bool' : 'string',
   value,
 });
-function tiledMap({ w, h, data, objectLayers, props }) {
+// tileLayers: [{ name, data, visible }] bottom to top
+function tiledMap({ w, h, tileLayers, objectLayers, props, withProps }) {
   let nextId = 1;
-  const layers = [
-    { data, height: h, id: nextId++, name: 'ground', opacity: 1, type: 'tilelayer', visible: true, width: w, x: 0, y: 0 },
-  ];
+  const layers = tileLayers.map((l) => ({
+    data: l.data, height: h, id: nextId++, name: l.name, opacity: 1, type: 'tilelayer', visible: l.visible ?? true, width: w, x: 0, y: 0,
+  }));
   let nextObj = 1;
   for (const [name, objs] of Object.entries(objectLayers)) {
     layers.push({
-      draworder: 'topdown',
-      id: nextId++,
-      name,
+      draworder: 'topdown', id: nextId++, name,
       objects: objs.map((o) => ({ id: nextObj++, rotation: 0, visible: true, ...o })),
-      opacity: 1,
-      type: 'objectgroup',
-      visible: true,
-      x: 0,
-      y: 0,
+      opacity: 1, type: 'objectgroup', visible: true, x: 0, y: 0,
     });
   }
   return {
-    compressionlevel: -1,
-    height: h,
-    infinite: false,
-    layers,
-    nextlayerid: nextId,
-    nextobjectid: nextObj,
-    orientation: 'orthogonal',
-    properties: props,
-    renderorder: 'right-down',
-    tiledversion: '1.10.2',
-    tileheight: TS,
-    tilesets: [tilesetJson()],
-    tilewidth: TS,
-    type: 'map',
-    version: '1.10',
-    width: w,
+    compressionlevel: -1, height: h, infinite: false, layers, nextlayerid: nextId, nextobjectid: nextObj,
+    orientation: 'orthogonal', properties: props, renderorder: 'right-down', tiledversion: '1.10.2', tileheight: TS,
+    tilesets: [logicTileset(), artTileset(), ...(withProps ? [propsTileset()] : [])],
+    tilewidth: TS, type: 'map', version: '1.10', width: w,
   };
 }
 const rectObj = (name, type, x, y, w, h, properties = []) => ({ name, type, x, y, width: w, height: h, properties });
 const pointObj = (name, type, x, y, properties = []) => ({ name, type, x, y, width: 0, height: 0, point: true, properties });
+const rngOf = (seed) => () => {
+  seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+  let q = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q;
+  return ((q ^ (q >>> 14)) >>> 0) / 4294967296;
+};
+
+// ---- visual layers from a logic grid ----------------------------------------------
+// Builds: base (grass / floors), paths, courtyards, forest (corner autotiles), decor (tufts, flowers,
+// diyas; animated) and buildings (roof autotile + 3/4 front face + doors).
+function buildVisual(g, w, h, { oob, seed, interior = false, diyas = [] }) {
+  const R = rngOf(seed);
+  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? oob : g[y * w + x]);
+  const layer = () => new Array(w * h).fill(0);
+  const base = layer(), paths = layer(), courts = layer(), forest = layer(), decor = layer(), bld = layer();
+  const anyAround = (vx, vy, v) => at(vx - 1, vy - 1) === v || at(vx, vy - 1) === v || at(vx - 1, vy) === v || at(vx, vy) === v;
+  const cornerMask = (x, y, test) => (test(x, y) ? 1 : 0) | (test(x + 1, y) ? 2 : 0) | (test(x + 1, y + 1) ? 4 : 0) | (test(x, y + 1) ? 8 : 0);
+  const isFacade = (x, y) => at(x, y) === WALL && at(x, y + 1) !== WALL && at(x, y + 1) !== DOOR;
+  const isRoof = (x, y) => at(x, y) === WALL && !isFacade(x, y);
+  const allRoof = (vx, vy) => isRoof(vx - 1, vy - 1) && isRoof(vx, vy - 1) && isRoof(vx - 1, vy) && isRoof(vx, vy);
+  const walkableLogic = (c) => c === GRASS || c === PATH || c === COURT || c === FLOOR || c === PROP;
+
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x, c = at(x, y);
+      if (c === FLOOR) base[i] = art(interior ? T.interiorFloor : T.corridorFloor);
+      else if (interior) base[i] = art(T.interiorFloor);
+      else {
+        const r = R();
+        base[i] = art(T.grass[r < 0.62 ? 0 : r < 0.82 ? 1 : r < 0.95 ? 2 : 3]);
+      }
+      if (!interior && c !== FLOOR) {
+        const pm = cornerMask(x, y, (vx, vy) => anyAround(vx, vy, PATH));
+        const cm = cornerMask(x, y, (vx, vy) => anyAround(vx, vy, COURT));
+        const fm = cornerMask(x, y, (vx, vy) => anyAround(vx, vy, FOREST));
+        if (pm) paths[i] = art(T.path(pm));
+        if (cm) courts[i] = art(T.court(cm));
+        if (fm) forest[i] = art(T.forest(fm));
+        if ((c === GRASS || c === PROP) && !pm && !cm && !fm) {
+          const r = R();
+          if (r < 0.05) decor[i] = art(T.tuftA);
+          else if (r < 0.08) decor[i] = art(T.tuftB);
+          else if (r < 0.1) decor[i] = art(T.flowers[r < 0.09 ? 0 : 1]);
+          else if (r < 0.115) decor[i] = art(T.leaves[r < 0.107 ? 0 : 1]);
+        }
+      }
+      if (c === WALL) {
+        if (isFacade(x, y)) {
+          const left = !isFacade(x - 1, y), right = !isFacade(x + 1, y);
+          bld[i] = art(left && right ? T.facadeSingle : left ? T.facadeLeft : right ? T.facadeRight : x % 3 === 1 ? T.facadeWindow : T.facadeMid);
+        } else {
+          const m = cornerMask(x, y, allRoof);
+          bld[i] = art(m ? T.roof(m) : T.roofCap);
+        }
+      } else if (c === DOOR) {
+        const southFacing = at(x, y - 1) === WALL && walkableLogic(at(x, y + 1));
+        bld[i] = art(southFacing ? (at(x - 1, y) === DOOR ? T.doorRight : T.doorLeft) : T.doorSide);
+      }
+    }
+  for (const [x, y] of diyas) decor[y * w + x] = art(T.diya);
+  return [
+    { name: 'base', data: base },
+    { name: 'paths', data: paths },
+    { name: 'courtyards', data: courts },
+    { name: 'forest', data: forest },
+    { name: 'decor', data: decor },
+    { name: 'buildings', data: bld },
+  ];
+}
+
+// ---- logic tileset image (minimap colours) --------------------------------------
+function writeLogicTileset() {
+  const png = Buffer.alloc(TS * TILES.length * TS * 4);
+  TILES.forEach((tile, i) => {
+    const [r, g, b] = rgb(tile.hex);
+    for (let y = 0; y < TS; y++)
+      for (let x = 0; x < TS; x++) png.set([r, g, b, 255], (y * TS * TILES.length + i * TS + x) * 4);
+  });
+  writePng(join(OUT, 'tileset.png'), TS * TILES.length, TS, png);
+}
 
 // =====================================================================================
 // CAMPUS
@@ -449,8 +511,129 @@ const npcs = [
 ];
 const items = [placeOnTile('lost_file', 'item', 800, 628, [P('id', 'lost_file')])]; // Academic courtyard
 
+// ---- props, lamps and diyas (deterministic scatter) ----
+const R = rngOf(20251021);
+const occ = new Uint8Array(W * H); // any prop or diya already here
+const doorCells = [];
+for (const b of buildings) if (b.door) doorCells.push(...b.door.tiles);
+for (let i = 0; i < W * H; i++) if (grid[i] === DOOR) doorCells.push([i % W, (i / W) | 0]);
+const nearDoor = (x, y, d) => doorCells.some(([dx, dy]) => Math.abs(dx - x) <= d && Math.abs(dy - y) <= d);
+const cell = (x, y) => (inside(x, y) ? grid[idx(x, y)] : FOREST);
+const free = (x, y) => inside(x, y) && cell(x, y) === GRASS && !occ[idx(x, y)];
+const touchesPath = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => cell(x + dx, y + dy) === PATH);
+const nearWall = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => cell(x + dx, y + dy) === WALL);
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+const propObjs = [];
+const counts = {};
+// x, y = bottom-left foot cell
+function placeProp(name, x, y) {
+  const def = PROPS[name];
+  const [fw] = def.foot;
+  for (let k = 0; k < fw; k++) {
+    occ[idx(x + k, y)] = 1;
+    if (def.solid) grid[idx(x + k, y)] = PROP;
+  }
+  propObjs.push({ gid: propGid(name), name, type: 'prop', x: x * TS, y: (y + 1) * TS, width: def.w, height: def.h, properties: [] });
+  counts[name] = (counts[name] ?? 0) + 1;
+}
+const fits = (x, y, fw, upCells = 0) => {
+  for (let k = 0; k < fw; k++) {
+    if (!free(x + k, y)) return false;
+    for (let u = 1; u <= upCells; u++) if (cell(x + k, y - u) === WALL || cell(x + k, y - u) === DOOR) return false;
+  }
+  return true;
+};
+
+const roadside = [];
+for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) if (free(x, y) && touchesPath(x, y) && !nearDoor(x, y, 2) && !nearWall(x, y)) roadside.push([x, y]);
+
+// street lamps along the roads
+const lamps = [];
+for (const [x, y] of shuffle([...roadside])) {
+  if (!free(x, y) || lamps.some(([lx, ly]) => Math.max(Math.abs(lx - x), Math.abs(ly - y)) < 10)) continue;
+  if (cell(x, y - 1) === WALL) continue;
+  placeProp('streetlamp', x, y);
+  lamps.push([x, y]);
+}
+// benches beside paths
+const benches = [];
+for (const [x, y] of shuffle([...roadside])) {
+  if (benches.length >= 28) break;
+  if (!fits(x, y, 2) || !touchesPath(x + 1, y) || nearDoor(x + 1, y, 2)) continue;
+  if (benches.some(([bx, by]) => Math.max(Math.abs(bx - x), Math.abs(by - y)) < 16)) continue;
+  placeProp('bench', x, y);
+  benches.push([x, y]);
+}
+// helpers for things placed near a building's door
+const outsideOf = (b) => b.door.tiles.map(([x, y]) => [x + b.door.outward[0], y + b.door.outward[1]]);
+function nearestFree(b, fw, radius, upCells = 0, minDist = 2) {
+  const [ox, oy] = outsideOf(b)[0];
+  let best = null, bestD = Infinity;
+  for (let y = oy - radius; y <= oy + radius; y++)
+    for (let x = ox - radius; x <= ox + radius; x++) {
+      if (!fits(x, y, fw, upCells) || nearDoor(x, y, minDist - 1)) continue;
+      const d = Math.abs(x - ox) + Math.abs(y - oy) + R() * 2;
+      if (d < bestD) { bestD = d; best = [x, y]; }
+    }
+  return best;
+}
+const isHostel = (b) => b.key.startsWith('h');
+const isAcademic = (b) => b.key.startsWith('a');
+const withDoor = buildings.filter((b) => b.door);
+for (const b of withDoor) {
+  // chappals outside hostel doors (not solid, on the step)
+  if (isHostel(b)) {
+    const [x, y] = outsideOf(b)[R() < 0.5 ? 0 : 1];
+    occ[idx(x, y)] = 1;
+    propObjs.push({ gid: propGid('chappals'), name: 'chappals', type: 'prop', x: x * TS, y: (y + 1) * TS, width: 16, height: 16, properties: [] });
+    counts.chappals = (counts.chappals ?? 0) + 1;
+  }
+  // bicycles: a short row near hostels and academic blocks
+  if (isHostel(b) || isAcademic(b)) {
+    const spot = nearestFree(b, 3, 7, 0, 3);
+    if (spot) for (let k = 0; k < 2 + (R() < 0.5 ? 1 : 0); k++) if (free(spot[0] + k, spot[1])) placeProp(R() < 0.5 ? 'bicycle_teal' : 'bicycle_red', spot[0] + k, spot[1]);
+  }
+  // notice boards outside hostel blocks, academic blocks and the gate house
+  if (/^(h\d|a\d|gate)$/.test(b.key)) {
+    const spot = nearestFree(b, 2, 6, 1, 3);
+    if (spot) placeProp('notice_board', ...spot);
+  }
+  // clotheslines near hostels
+  if (isHostel(b)) {
+    const spot = nearestFree(b, 3, 10, 1, 4);
+    if (spot) placeProp('clothesline', ...spot);
+  }
+}
+// potted plants and diyas flanking doors
+const diyas = [];
+const flank = (b) => {
+  const { tiles, outward } = b.door;
+  const [[x0, y0], [x1, y1]] = [tiles[0], tiles[tiles.length - 1]];
+  const along = outward[0] === 0 ? [1, 0] : [0, 1];
+  return [
+    [x0 - along[0] + outward[0], y0 - along[1] + outward[1]],
+    [x1 + along[0] + outward[0], y1 + along[1] + outward[1]],
+  ];
+};
+for (const b of withDoor) {
+  for (const [x, y] of flank(b)) {
+    if (!inside(x, y) || occ[idx(x, y)]) continue;
+    const c = cell(x, y);
+    if ((b.key.startsWith('a') || b.key.startsWith('w')) && c === GRASS) placeProp('potted_plant', x, y);
+    else if (c === GRASS || c === PATH) { diyas.push([x, y]); occ[idx(x, y)] = 1; }
+  }
+}
+// diyas in a circle around the central courtyard (the crossing point, Act 3)
+for (let k = 0; k < 12; k++) {
+  const a = (k / 12) * Math.PI * 2;
+  const x = Math.round(C[0] - 0.5 + Math.cos(a) * 6.5), y = Math.round(C[1] - 0.5 + Math.sin(a) * 6.5);
+  if (cell(x, y) === COURT && !occ[idx(x, y)]) { diyas.push([x, y]); occ[idx(x, y)] = 1; }
+}
+counts.diya = diyas.length;
+
 // ---- walk-time check (BFS on 4-neighbour tile grid, the way the player moves) ----
-const walkable = (i) => grid[i] !== WALL && grid[i] !== FOREST;
+const walkable = (i) => grid[i] !== WALL && grid[i] !== FOREST && grid[i] !== PROP;
 function bfs(sx, sy) {
   const dist = new Int32Array(W * H).fill(-1);
   const q = [idx(sx, sy)];
@@ -468,29 +651,32 @@ function bfs(sx, sy) {
 }
 const dist = bfs(Math.floor(spawn.x / TS), Math.floor(spawn.y / TS));
 const report = [];
+let unreachable = 0;
 for (const b of buildings) {
   if (!b.door) continue;
   const [x, y] = b.door.first;
   const d = dist[idx(x, y)];
+  if (d < 0) unreachable++;
   report.push(`${b.key.padEnd(5)} ${d < 0 ? 'UNREACHABLE' : `${d} tiles = ${((d * TS) / PLAYER_SPEED).toFixed(0)} s`}`);
 }
 const ringProbe = dist[idx(C[0] + 11, C[1])];
 report.push(`ring corridor ${ringProbe < 0 ? 'UNREACHABLE' : `${ringProbe} tiles = ${((ringProbe * TS) / PLAYER_SPEED).toFixed(0)} s`}`);
+for (const o of [...npcs, ...items]) if (dist[idx(Math.floor(o.x / TS), Math.floor(o.y / TS))] < 0) { unreachable++; report.push(`${o.name} UNREACHABLE`); }
 
 // ---- write campus ----
 mkdirSync(OUT, { recursive: true });
-const png = Buffer.alloc(TS * TILES.length * TS * 4);
-TILES.forEach((tile, i) => {
-  for (let y = 0; y < TS; y++)
-    for (let x = 0; x < TS; x++) {
-      const o = (y * TS * TILES.length + i * TS + x) * 4;
-      png[o] = tile.rgb[0]; png[o + 1] = tile.rgb[1]; png[o + 2] = tile.rgb[2]; png[o + 3] = 255;
-    }
-});
-writePng(join(OUT, 'tileset.png'), TS * TILES.length, TS, png);
+writeLogicTileset();
 writeFileSync(
   join(OUT, 'campus.json'),
-  JSON.stringify(tiledMap({ w: W, h: H, data: Array.from(grid), objectLayers: { zones, doors, spawns, npcs, items }, props: [P('title', 'GLIMPSES campus')] })),
+  JSON.stringify(
+    tiledMap({
+      w: W, h: H,
+      tileLayers: [{ name: 'ground', data: Array.from(grid), visible: false }, ...buildVisual(grid, W, H, { oob: FOREST, seed: 7, diyas })],
+      objectLayers: { zones, doors, spawns, npcs, items, props: propObjs.sort((a, b) => a.y - b.y) },
+      props: [P('title', 'GLIMPSES campus')],
+      withProps: true,
+    }),
+  ),
 );
 
 // =====================================================================================
@@ -543,7 +729,8 @@ function interior(key, title, type) {
   } else throw new Error(`unknown interior type ${type}`);
 
   const map = tiledMap({
-    w, h, data: Array.from(g),
+    w, h,
+    tileLayers: [{ name: 'ground', data: Array.from(g), visible: false }, ...buildVisual(g, w, h, { oob: WALL, seed: key.length * 31, interior: true })],
     objectLayers: {
       exits: [rectObj('exit', 'exit', ...exit)],
       spawns: [pointObj('player_start', 'spawn', spawnPt[0], spawnPt[1])],
@@ -556,5 +743,7 @@ for (const b of buildings) if (b.door) interior(b.key, b.name, b.type);
 
 // ---- report ----
 console.log(`campus ${W}x${H} tiles (${W * TS}x${H * TS}px), ${buildings.filter((b) => b.door).length} interiors`);
+console.log(`props: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
 console.log(`player speed ${PLAYER_SPEED}px/s; walking time from the Main Gate spawn:`);
 console.log(report.join('\n'));
+if (unreachable) { console.error(`${unreachable} unreachable target(s)`); process.exit(1); }

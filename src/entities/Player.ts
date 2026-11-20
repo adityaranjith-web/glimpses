@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Facing, PLAYER_SPEED, TILE } from '../config';
+import { DEPTH, Facing, PLAYER_SPEED, TILE } from '../config';
 import { gameState } from '../systems/GameState';
 
 const NOSE: Record<Facing, [number, number]> = { up: [0, -5], down: [0, 5], left: [-5, 0], right: [5, 0] };
@@ -50,6 +50,9 @@ export class Player {
   }
 
   private placeNose(): void {
+    const depth = DEPTH.entity(this.sprite.y + TILE / 2);
+    this.sprite.setDepth(depth);
+    this.nose.setDepth(depth + 0.001);
     const [nx, ny] = NOSE[this.facing];
     this.nose.setPosition(this.sprite.x + nx, this.sprite.y + ny);
   }

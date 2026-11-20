@@ -31,9 +31,25 @@
   - Ambient audio is generated with Web Audio (no files, nothing to license): drifting wind + faint 60 Hz hum,
     louder at night; indoors the wind is muffled and the hum louder. Hooks: `AmbientAudio.setNight/setIndoors`.
   - Debug (dev only): **T** jumps to 5 min before the next day/night change; M = minimap.
+- Placeholder pixel art (palette-only, ART.md) generated into `assets/placeholder/` by `npm run gen:art`
+  (never overwrites existing files; `--force` regenerates). Replace any PNG with your own art, same size/slots.
+  - `tiles/campus_tiles.png`: grass (4 tones), tufts, flowers, leaves, path with edge stones, courtyard lawn,
+    forest canopy, roofs, 3/4 front faces with windows, doors, floors, diya. Slots: `tools/lib/layout.mjs`.
+  - `props/*.png`: bench, bicycles, notice board, chappals, clothesline, potted plant, street lamp.
+  - `particles/*.png`: dust, moth (2 frames), spark.
+  - `npm run check:palette` fails if any PNG under assets/ uses a colour outside the palette.
+- Maps now have art layers on top of the hidden logic layer `ground` (collision + minimap):
+  base, paths, courtyards, forest, decor, buildings. Paths / courtyards / forest / roofs are corner autotiles
+  with Tiled terrain sets (Terrain Brush). Grass tufts sway and diyas flicker (Tiled tile animations, played by
+  `TileAnimator`). Props are tile objects in a `props` layer (image collection), y-sorted with characters.
+- Props scattered by the generator: 64 street lamps, 27 benches, 27 bicycles, 9 notice boards, 8 chappals,
+  8 clotheslines, 21 potted plants, 28 diyas (doors and a ring around the central courtyard).
+- Night lighting rewritten: dark overlay (palette night colour) with stepped light circles from street lamps,
+  diyas (flicker) and the player's torch, plus a warm glow. Distant firework flashes on the view edge with
+  spark bursts and a delayed cracker sound (generated). Moths circle lamps at night; dust drifts all day.
 
 ## Notes
-- The generator is a one-off bootstrap: it OVERWRITES `src/maps/`. Once you edit in Tiled, don't re-run it.
+- The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.
 - To edit in Tiled: open `src/maps/campus.json` (tileset `tileset.png` is in the same folder). New interiors
   dropped into `src/maps/interiors/<id>.json` load automatically; link a campus door to one with the door
   object's `interior` property (and `exitX`/`exitY` for the return point).
@@ -47,5 +63,5 @@
 - Night danger: rules notice, entities, what happens if you break a rule.
 - 8-bit memory interlude minigame after each night (hook: the 'dawn' event in HudScene).
 - GLIMPSE mechanic + battery meter.
-- Real sound design and NPC art replace the placeholders.
+- Character sprites (player and NPCs are still rectangles), real sound design, NPC art replace the placeholders.
 - Decide how much of the campus is open at the start (the Central ring is the final area).
