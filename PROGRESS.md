@@ -66,6 +66,10 @@
   - At night, cats within 6 tiles stop and stare at you.
   - Save system (`src/systems/SaveSystem.ts`): localStorage today; `SaveBackend` interface ready for Supabase.
     Title screen shows Continue when a save exists (N = new game).
+- Supabase cloud saves live (project `glimpses`, ap-south-1): anonymous sign-in, `public.saves` (one row per
+  player, row-level security). Saves go to the browser and Supabase; Continue loads the newer copy. Tested:
+  save -> delete local copy -> reload -> Continue restored day, disks and deaths from Supabase.
+  Local setup: `.env.local` (git-ignored; template in `.env.example`).
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.
@@ -78,12 +82,6 @@
 - No external assets yet; CREDITS.md will be created when the first one is added.
 
 ## Next
-- Supabase (code ready, project not created yet):
-  1. Create a project (e.g. "glimpses") in the Supabase dashboard.
-  2. Run `supabase/migrations/20261211000000_saves.sql` (SQL editor) - one row per player, row-level security.
-  3. Auth > Sign In / Providers: turn on "Allow anonymous sign-ins".
-  4. Copy `.env.example` to `.env.local`, fill in the URL and publishable key, restart `npm run dev`.
-  Then saves go to Supabase as well as the browser; loading takes the newer copy.
 - Night rules notice (the Caretaker's rules) and what breaking them does.
 - Integer-only (pixel-perfect) scaling instead of FIT.
 - Night danger: rules notice, entities, what happens if you break a rule.
