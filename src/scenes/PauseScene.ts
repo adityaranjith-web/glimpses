@@ -45,6 +45,7 @@ export class PauseScene extends Phaser.Scene {
         { label: 'Resume', act: () => this.resume() },
         { label: 'Save checkpoint', act: () => void this.pickSave() },
         { label: 'Load checkpoint', act: () => void this.pickLoad() },
+        { label: 'Sound', act: () => this.menu.sound(() => this.showMain()) },
         { label: 'Restart game', act: () => this.menu.confirm('Restart the game?', `Back to the very beginning,\nin slot ${gameState.slot}. Other slots are kept.`, () => this.restart(), () => this.showMain()) },
         { label: 'Quit to title', act: () => this.menu.confirm('Quit to the title?', 'Anything since your last save\nwill be lost.', () => this.quit(), () => this.showMain()) },
       ],

@@ -3,8 +3,9 @@ import { GAME_HEIGHT as H, GAME_WIDTH as W } from '../config';
 import { dayLabel, gameState } from '../systems/GameState';
 import { listSaves, SaveData } from '../systems/SaveSystem';
 import { sfx } from '../systems/Sfx';
+import { settings } from '../systems/Settings';
 
-export type MenuItem = { label: string; act: () => void };
+export type MenuItem = { label: string; act: () => void; adjust?: (dir: -1 | 1) => void };
 
 // A keyboard menu in a panel: W/S or arrows to move, Enter/E/Space to pick, Esc for `back`.
 // Used by the title screen and the pause menu.
@@ -42,6 +43,16 @@ export class Menu {
     kb.on('keydown-E', pick);
     kb.on('keydown-SPACE', pick);
     kb.on('keydown-ESC', () => this.back?.());
+    const adjust = (d: -1 | 1) => {
+      const it = this.items[this.index];
+      if (this.busy || !it?.adjust) return;
+      it.adjust(d);
+      sfx.blip(d > 0 ? 700 : 500);
+    };
+    kb.on('keydown-A', () => adjust(-1));
+    kb.on('keydown-LEFT', () => adjust(-1));
+    kb.on('keydown-D', () => adjust(1));
+    kb.on('keydown-RIGHT', () => adjust(1));
   }
 
   get title(): string {
@@ -71,6 +82,36 @@ export class Menu {
       t.setText(on ? `> ${this.items[i].label} <` : this.items[i].label);
       t.setColor(on ? '#a56850' : '#83b3b0');
     });
+  }
+
+  /** Changes one item's label in place (sliders). */
+  relabel(i: number, label: string): void {
+    this.items[i].label = label;
+    this.refresh();
+  }
+
+  /** Sound settings: master, music and effects volume (A/D or Enter), and mute. */
+  sound(back: () => void): void {
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const bar = (v: number) => '#'.repeat(Math.round(v * 10)).padEnd(10, '.');
+    const row = (name: string, v: number) => `${name.padEnd(7)} ${bar(v)} ${pct(v).padStart(4)}`;
+    const step = (v: number, d: number) => Math.round(Math.min(1, Math.max(0, v + d * 0.1)) * 10) / 10;
+    const items: MenuItem[] = [
+      { label: '', act: () => {}, adjust: (d) => { settings.set({ master: step(settings.master, d) }); draw(); } },
+      { label: '', act: () => {}, adjust: (d) => { settings.set({ music: step(settings.music, d) }); draw(); } },
+      { label: '', act: () => {}, adjust: (d) => { settings.set({ effects: step(settings.effects, d) }); draw(); } },
+      { label: '', act: () => { settings.set({ muted: !settings.muted }); draw(); } },
+      { label: 'Back', act: back },
+    ];
+    for (const it of items.slice(0, 3)) it.act = () => it.adjust!(1);
+    const draw = () => {
+      this.relabel(0, row('Master', settings.master));
+      this.relabel(1, row('Music', settings.music));
+      this.relabel(2, row('Effects', settings.effects));
+      this.relabel(3, `Mute: ${settings.muted ? 'ON' : 'off'}`);
+    };
+    this.show('SOUND', items, 'A / D to turn down / up', back);
+    draw();
   }
 
   /** Are you sure? No is selected first, so a stray Enter does nothing harmful. */

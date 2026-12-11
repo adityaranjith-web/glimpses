@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sfx } from './Sfx';
 import type { ShotArt } from '../data/cutscenes';
 
 // Generated sound for cutscenes (Web Audio, no files): a looping ambience per shot that crossfades
@@ -27,7 +28,7 @@ export class CutsceneAudio {
     }
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.9;
-    this.master.connect(sm.masterVolumeNode);
+    this.master.connect(sfx.bus ?? sm.masterVolumeNode);
     // one shared buffer of noise
     const len = this.ctx.sampleRate * 3;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);

@@ -116,7 +116,7 @@ export class HudScene extends Phaser.Scene {
   // ambience at night (under the wind and the dread pulse), and the fear track while you're hunted.
   private pickMusic(): void {
     if (gameState.musicOverride) return;
-    if (gameState.chasing) music.play('chase_fear', 900);
+    if (gameState.chasing) music.play('chase_fear', 1500, true);
     else if (gameState.isNight) music.play('night_ambience');
     else if (gameState.darkness > 0.15) music.play('dusk_party');
     else music.play('day_campus');

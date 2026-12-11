@@ -67,6 +67,10 @@ the ring building, but nobody lit them. The player walks in and is in **the othe
   next time you sleep. Sleep is when this place comes closest. Don't follow anyone you meet there. Not even me."**
   Then she is gone, and the cook asks who he was talking to: "Only you have come in since morning. I made idli for
   one." Saturday is then free to explore.
+- **Professor Kaapi's conversations** (one a day): simulations (Sat), the MBA and the results Arun hasn't told
+  Amma about (Sun), life and the Karadi (Mon on: "his head is on backwards on Tuesdays"; "never be the last one in
+  a washroom, never open a box you did not pack, and call your mother").
+- **Students return gradually** (Sat, Sun, Mon). Hostel Blocks 1 and 2 are the girls' hostels.
 - **Next (to be written):** the Saturday night sleep, given Sneha's warning.
 
 ## 2. Tone rules (always follow)

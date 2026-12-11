@@ -30,6 +30,7 @@ export class TitleScene extends Phaser.Scene {
     const items = [
       ...(latest ? [{ label: 'Continue', act: () => void this.pickLoad() }] : []),
       { label: 'New game', act: () => void this.pickNew() },
+      { label: 'Sound', act: () => this.menu.sound(() => void this.main()) },
     ];
     this.menu.show('', items, latest ? `Last played: slot ${latest.slot}, ${dayLabel(latest.day)}` : 'A story about not going home.');
   }

@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
+import { settings } from './Settings';
 
 // Small 8-bit style sound effects, generated with square and noise waves (no files).
 // Used by the game and the cutscenes: footsteps, doors, pickups, dialogue blips, an 8-bit heartbeat.
 class Sfx {
   private ctx: AudioContext | null = null;
   private out: GainNode | null = null;
+  /** Effects bus: sound effects, ambience and cutscene sounds all go through this (effects volume). */
+  bus: GainNode | null = null;
   private noise: AudioBuffer | null = null;
 
   /** Call once (BootScene). */
@@ -12,9 +15,13 @@ class Sfx {
     const sm = game.sound as Phaser.Sound.WebAudioSoundManager;
     if (this.ctx || !sm.context) return;
     this.ctx = sm.context;
+    this.bus = this.ctx.createGain();
+    this.bus.gain.value = settings.effectsVolume;
+    this.bus.connect(sm.masterVolumeNode);
+    settings.onChange(() => this.bus!.gain.setTargetAtTime(settings.effectsVolume, this.ctx!.currentTime, 0.05));
     this.out = this.ctx.createGain();
     this.out.gain.value = 0.8;
-    this.out.connect(sm.masterVolumeNode);
+    this.out.connect(this.bus);
     const len = Math.floor(this.ctx.sampleRate * 0.5);
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = this.noise.getChannelData(0);

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sfx } from './Sfx';
 
 // Placeholder ambience generated with the Web Audio API (no audio files, nothing to license):
 //  - wind: looping brown-ish noise through a low-pass filter whose cutoff and volume drift slowly
@@ -16,7 +17,7 @@ export class AmbientAudio {
 
   static create(scene: Phaser.Scene): AmbientAudio | null {
     const sound = scene.sound as Phaser.Sound.WebAudioSoundManager;
-    return sound.context ? new AmbientAudio(sound.context, sound.masterVolumeNode) : null;
+    return sound.context ? new AmbientAudio(sound.context, sfx.bus ?? sound.masterVolumeNode) : null;
   }
 
   private constructor(ctx: AudioContext, destination: AudioNode) {

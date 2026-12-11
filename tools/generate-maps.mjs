@@ -291,8 +291,8 @@ function placeDoor(b, side, at) {
 
 // ---- hostel blocks (north row) ----
 const hostelBlocks = [
-  ['h1', 'Hostel Block 1', [175, 203, 355, 243], 'S', 265],
-  ['h2', 'Hostel Block 2', [385, 225, 500, 278], 'S', 440],
+  ['h1', 'Girls\' Hostel 1', [175, 203, 355, 243], 'S', 265],
+  ['h2', 'Girls\' Hostel 2', [385, 225, 500, 278], 'S', 440],
   ['h3', 'Hostel Block 3', [500, 245, 700, 295], 'S', 600],
   ['h4', 'Mess (Hostel Block 4)', [730, 262, 845, 322], 'S', 790],
   ['h5', 'Hostel Block 5', [865, 280, 1080, 322], 'S', 970],

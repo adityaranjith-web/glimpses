@@ -12,6 +12,9 @@ import type { TileAnimator } from '../systems/TileAnimator';
 import { Prompt } from '../ui/Prompt';
 import { DialogueBox } from '../ui/DialogueBox';
 import { MessMorning } from '../systems/MessMorning';
+import { Wanderer } from '../entities/Wanderer';
+import { RESIDENTS } from '../data/residents';
+import { STUDENTS_BACK_DAY } from '../systems/GameState';
 import { sfx } from '../systems/Sfx';
 import { CampusMap } from '../ui/CampusMap';
 
@@ -36,6 +39,7 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
   private campusMap!: CampusMap;
   private dialogue!: DialogueBox;
   private mess: MessMorning | null = null;
+  private people: Wanderer[] = [];
 
   constructor() {
     super(SCENE.Interior);
@@ -47,6 +51,7 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
 
   create(): void {
     this.leaving = false;
+    if (!gameState.paused) gameState.inputLocked = false; // never start a scene stuck from a previous one
     gameState.indoors = true;
     if (!this.scene.isActive(SCENE.Hud)) this.scene.launch(SCENE.Hud);
 
@@ -87,6 +92,7 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
     this.particles = new Particles(this, [], false);
     this.prompt = new Prompt(this);
     this.dialogue = new DialogueBox(this);
+    this.placePeople(ground);
     if (this.info.id === 'h4') {
       const counter = propList.find((p) => p.name === 'serving_counter');
       const table = propList.filter((p) => p.name === 'mess_table')[5];
@@ -122,6 +128,21 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
     this.scene.launch(SCENE.Pause, { from: this.scene.key });
     this.scene.bringToTop(SCENE.Pause);
     this.scene.pause();
+  }
+
+  /** Students who are back (by now) and live in this hostel, standing about in the rooms. */
+  private placePeople(ground: Phaser.Tilemaps.TilemapLayer): void {
+    const living = RESIDENTS.filter((r) => r.hostel === this.info.id && gameState.day >= (r.arrives ?? STUDENTS_BACK_DAY));
+    const spots: [number, number][] = [];
+    ground.forEachTile((t) => {
+      if (t.index === 4 && (t.y < 6 || t.y > 8) && t.x > 6) spots.push([t.pixelX + 8, t.pixelY + 8]); // rooms, not the corridor or your room
+    });
+    this.people = living.map((def, i) => {
+      const [x, y] = spots[(i * 37 + gameState.day * 11) % Math.max(1, spots.length)];
+      const w = new Wanderer(this, def, x, y, ground);
+      this.physics.add.collider(w.sprite, ground);
+      return w;
+    });
   }
 
   private leave(): void {
@@ -189,6 +210,9 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
     this.campusMap.update(time);
 
     this.mess?.update();
+    for (const w of this.people) w.update(time);
+    const near = this.dialogue.isOpen ? undefined : this.people.find((w) => Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, this.player.sprite.x, this.player.sprite.y) < 24);
+    for (const w of this.people) w.prompt.setVisible(w === near);
     const pressed = this.useKeys.some((k) => Phaser.Input.Keyboard.JustDown(k));
     this.dialogue.update(delta);
     if (this.dialogue.isOpen) {
@@ -200,6 +224,13 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
     const label: Record<string, string> = { bed: 'Sleep', tv: 'Insert disk', bucket: 'Bath', serving_counter: 'Eat' };
     if (f) this.prompt.show(f.x + f.w / 2, f.y - f.h - 2, label[f.name]);
     else this.prompt.hide();
+    if (near && pressed && !gameState.inputLocked) {
+      const lines = near.def.lines[Math.floor(Math.random() * near.def.lines.length)];
+      near.talkTo(this.player.sprite.x, this.player.sprite.y, true);
+      gameState.inputLocked = true;
+      this.dialogue.open(near.def.name, lines, () => { gameState.inputLocked = false; near.talkTo(0, 0, false); });
+      return;
+    }
     if (f && pressed) this.use(f);
   }
 }

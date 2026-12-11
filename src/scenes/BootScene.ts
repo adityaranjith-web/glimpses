@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ART_TILES, CAMPUS_MAP, GAME_HEIGHT, GAME_WIDTH, SCENE, TILESET_IMAGE, interiorKey, particleKey, propKey } from '../config';
 import { music } from '../systems/Music';
 import { sfx } from '../systems/Sfx';
+import { settings } from '../systems/Settings';
 import tilesetUrl from '../maps/tileset.png';
 import campusUrl from '../maps/campus.json?url';
 import artTilesUrl from '../../assets/placeholder/tiles/campus_tiles.png';
@@ -47,8 +48,11 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    music.init(this.game);
     sfx.init(this.game);
+    music.init(this.game);
+    const applyMaster = () => (this.game.sound.volume = settings.masterVolume);
+    applyMaster();
+    settings.onChange(applyMaster);
     this.scene.start(SCENE.Title);
   }
 }

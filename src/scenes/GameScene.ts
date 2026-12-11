@@ -16,7 +16,8 @@ import { Chaser } from '../entities/Chaser';
 import { CAMPUS_MAP, DEPTH, Facing, SCENE, TILE, propKey } from '../config';
 import { saveGame, SaveData } from '../systems/SaveSystem';
 import type { Pausable } from './PauseScene';
-import { ArrivalNight } from '../systems/ArrivalNight';
+import { ArrivalNight, converse } from '../systems/ArrivalNight';
+import { kaapiPending } from '../data/catMemes';
 import { sfx } from '../systems/Sfx';
 
 interface SpawnData {
@@ -51,6 +52,8 @@ export class GameScene extends Phaser.Scene implements Pausable {
   private nextHeal = 0;
   private floppies: { img: Phaser.GameObjects.Image; disk: number }[] = [];
   private staring = new Set<Wanderer>();
+  private girlsNoticeAt = 0;
+  private kaapiMark!: Phaser.GameObjects.Text;
   private entering = false;
   private spawn?: SpawnData;
 
@@ -64,6 +67,7 @@ export class GameScene extends Phaser.Scene implements Pausable {
 
   create(): void {
     this.entering = false;
+    if (!gameState.paused) gameState.inputLocked = false; // never start a scene stuck from a previous one
     gameState.indoors = false;
     if (!this.scene.isActive(SCENE.Hud)) this.scene.launch(SCENE.Hud);
 
@@ -128,6 +132,11 @@ export class GameScene extends Phaser.Scene implements Pausable {
       () => [this.chaser.position].filter((p): p is { x: number; y: number } => !!p),
     );
     this.prompt = new Prompt(this);
+    this.kaapiMark = this.add
+      .text(0, 0, '!', { fontFamily: 'monospace', fontSize: '10px', color: '#a56850', stroke: '#262d2f', strokeThickness: 3 })
+      .setOrigin(0.5, 1)
+      .setDepth(DEPTH.dialogue - 2)
+      .setVisible(false);
     this.dialogue = new DialogueBox(this);
     this.arrival = new ArrivalNight(this, this.dialogue, this.player.sprite, ground, { x: start?.x ?? 0, y: start?.y ?? 0 });
     const kb = this.input.keyboard!;
@@ -145,6 +154,17 @@ export class GameScene extends Phaser.Scene implements Pausable {
 
   private enter(door: Phaser.Types.Tilemaps.TiledObject): void {
     if (this.entering || this.dialogue.isOpen) return;
+    // Hostel Blocks 1 and 2 are the girls' hostels: Arun can't go in.
+    const id = String(prop(door, 'interior'));
+    if (id === 'h1' || id === 'h2') {
+      if (this.time.now > this.girlsNoticeAt) {
+        this.girlsNoticeAt = this.time.now + 4000;
+        gameState.banner("Girls' hostel.\nThe warden's sign: NO BOYS BEYOND THIS POINT.", 3000);
+      }
+      const body = this.player.sprite.body as Phaser.Physics.Arcade.Body;
+      body.reset(Number(prop(door, 'exitX')), Number(prop(door, 'exitY')));
+      return;
+    }
     this.entering = true;
     sfx.door();
     const data = {
@@ -247,7 +267,25 @@ export class GameScene extends Phaser.Scene implements Pausable {
     return best;
   }
 
+  /** Kaapi's real conversation, if he has one for you today. */
+  private kaapiPending() {
+    return kaapiPending(gameState.day, Number(gameState.flags.kaapiHeard ?? 0), gameState.flags.kaapiDay === gameState.day);
+  }
+
   private talk(npc: Npc | Wanderer): void {
+    if (npc instanceof Wanderer && npc.def.id === 'cat_kaapi' && this.kaapiPending()) {
+      const p = this.kaapiPending()!;
+      npc.talkTo(this.player.sprite.x, this.player.sprite.y, true);
+      gameState.inputLocked = true;
+      converse(this.dialogue, p.lines, () => {
+        if (!gameState.paused) gameState.inputLocked = false;
+        npc.talkTo(0, 0, false);
+        gameState.flags.kaapiHeard = p.index + 1;
+        gameState.flags.kaapiDay = gameState.day;
+        void saveGame();
+      });
+      return;
+    }
     if (npc instanceof Wanderer) {
       const lines = npc.def.talk ? npc.def.talk() : npc.def.lines[Math.floor(Math.random() * npc.def.lines.length)];
       npc.talkTo(this.player.sprite.x, this.player.sprite.y, true);
@@ -282,7 +320,7 @@ export class GameScene extends Phaser.Scene implements Pausable {
     for (const n of this.npcs) n.setPresent(day && studentsBack);
     // People stay in after dark; the cats and dogs don't.
     for (const w of this.wanderers) {
-      w.setPresent(w.def.kind !== 'human' || (day && studentsBack));
+      w.setPresent(w.def.kind !== 'human' || (day && gameState.day >= (w.def.arrives ?? STUDENTS_BACK_DAY)));
       w.update(time);
     }
     this.fileItem?.setVisible(gameState.task === 'active');
@@ -312,9 +350,17 @@ export class GameScene extends Phaser.Scene implements Pausable {
     this.dialogue.update(delta);
     const near = this.dialogue.isOpen ? undefined : this.nearestNpc();
     for (const n of [...this.npcs, ...this.wanderers]) n.prompt.setVisible(n === near);
+    // Kaapi: an "!" over his head when he has something to tell you
+    const kaapi = this.wanderers.find((w) => w.def.id === 'cat_kaapi');
+    const pending = !!kaapi?.present && !!this.kaapiPending() && !this.dialogue.isOpen;
+    this.kaapiMark.setVisible(pending);
+    if (pending && kaapi) {
+      this.kaapiMark.setPosition(Math.round(kaapi.sprite.x), Math.round(kaapi.sprite.y - 8 - (Math.floor(time / 300) % 2)));
+      if (near === kaapi) { kaapi.prompt.setVisible(false); this.prompt.show(kaapi.sprite.x, kaapi.sprite.y - 24, 'Kaapi wants to speak with you'); }
+    }
     const bench = near || this.dialogue.isOpen ? undefined : this.resting ?? this.nearestBench();
     if (bench) this.prompt.show(bench.x, bench.y - 10, this.resting ? 'Stand up' : gameState.health < gameState.maxHealth ? 'Rest' : 'Sit');
-    else this.prompt.hide();
+    else if (!(pending && near === kaapi)) this.prompt.hide();
     if (pressed) {
       if (this.dialogue.isOpen) this.dialogue.next();
       else if (near && !gameState.inputLocked) this.talk(near);

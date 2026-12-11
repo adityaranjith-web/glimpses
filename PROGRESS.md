@@ -103,6 +103,14 @@
 - Saturday morning (STORY.md 1c): bucket bath in Block 3, Professor Kaapi the meme cat, breakfast at the mess
   (Hostel Block 4 is now the mess: tables, serving counter, the cook) with Sneha's warning; eating at the counter
   restores health once a day.
+- Music crossfades are now long equal-power fades with a short settle delay (no flip-flopping at dusk or
+  when a chase starts and stops). Sound settings (Title and Pause > Sound): master, music, effects (A/D), mute;
+  saved in the browser.
+- Professor Kaapi has three real conversations (Saturday: simulations; Sunday: the MBA and Arun's results;
+  Monday on: life and the Karadi). An "!" over his head and "Kaapi wants to speak with you" when one is waiting.
+- Students come back gradually: 2 on Saturday, 4 more on Sunday, the rest on Monday. They show up on campus by
+  day and in the rooms of their hostel. Hostel Blocks 1 and 2 are the girls' hostels (Arun is turned away).
+- `docs/AUDIO_PROMPTS.md`: prompts for generating more music, ambience and (later) voices.
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.
