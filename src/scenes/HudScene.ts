@@ -1,24 +1,33 @@
 import Phaser from 'phaser';
-import { DEBUG, GAME_HEIGHT, GAME_WIDTH, SCENE, CLOCK } from '../config';
+import { CLOCK, DEBUG, GAME_HEIGHT, GAME_WIDTH, SCENE } from '../config';
 import { AmbientAudio } from '../systems/AmbientAudio';
 import { gameState } from '../systems/GameState';
+import { homeStart } from '../systems/places';
+import { saveGame } from '../systems/SaveSystem';
 
-const TEXT = { fontFamily: 'monospace', fontSize: '8px', color: '#e8e2f4', stroke: '#000000', strokeThickness: 2 };
+// Palette colours only (ART.md)
+const TEXT = { fontFamily: 'monospace', fontSize: '8px', color: '#83b3b0', stroke: '#262d2f', strokeThickness: 2 };
+const HEART = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'];
+const TOTAL_DISKS = 5;
 
 const TASK_TEXT = {
   none: '',
-  active: 'Task: find Moss\'s file (Academic courtyard)',
+  active: "Task: find Moss's file (Academic courtyard)",
   hasFile: 'Task: bring the file back to Moss',
   done: '',
 } as const;
 
-// Runs on top of the Game and Interior scenes: ticks the clock, draws it, shows banners,
-// runs the "you survived the night" sequence and owns the ambient audio.
+// Runs on top of the Game and Interior scenes: ticks the clock, draws the HUD (clock, health, task,
+// disks), shows banners, runs the dawn / sleep / blackout sequences and owns the ambient audio.
 export class HudScene extends Phaser.Scene {
   private clockText!: Phaser.GameObjects.Text;
   private icon!: Phaser.GameObjects.Rectangle;
+  private hearts!: Phaser.GameObjects.Graphics;
+  private shownHealth = -1;
   private taskText!: Phaser.GameObjects.Text;
+  private diskText!: Phaser.GameObjects.Text;
   private banner!: Phaser.GameObjects.Text;
+  private hurtFlash!: Phaser.GameObjects.Rectangle;
   private fade!: Phaser.GameObjects.Rectangle;
   private fadeText!: Phaser.GameObjects.Text;
   private ambient: AmbientAudio | null = null;
@@ -30,10 +39,13 @@ export class HudScene extends Phaser.Scene {
 
   create(): void {
     this.clockText = this.add.text(GAME_WIDTH - 4, 3, '', TEXT).setOrigin(1, 0);
-    this.icon = this.add.rectangle(GAME_WIDTH - 4, 14, 6, 6, 0xf0d060).setOrigin(1, 0);
-    this.taskText = this.add.text(4, 3, '', { ...TEXT, color: '#f0d060' });
-    this.banner = this.add.text(GAME_WIDTH / 2, 22, '', { ...TEXT, align: 'center' }).setOrigin(0.5).setAlpha(0);
-    this.fade = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x000000).setOrigin(0).setAlpha(0).setDepth(100);
+    this.icon = this.add.rectangle(GAME_WIDTH - 4, 14, 6, 6, 0xa18463).setOrigin(1, 0);
+    this.hearts = this.add.graphics();
+    this.taskText = this.add.text(4, 12, '', { ...TEXT, color: '#a56850' });
+    this.diskText = this.add.text(4, 21, '', TEXT);
+    this.banner = this.add.text(GAME_WIDTH / 2, 34, '', { ...TEXT, align: 'center' }).setOrigin(0.5).setAlpha(0);
+    this.hurtFlash = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x7b383a).setOrigin(0).setAlpha(0).setDepth(90);
+    this.fade = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x262d2f).setOrigin(0).setAlpha(0).setDepth(100);
     this.fadeText = this.add
       .text(GAME_WIDTH / 2, GAME_HEIGHT / 2, '', { ...TEXT, fontSize: '12px', align: 'center' })
       .setOrigin(0.5)
@@ -42,39 +54,55 @@ export class HudScene extends Phaser.Scene {
 
     this.ambient = AmbientAudio.create(this);
 
-    const onBanner = (text: string, ms: number) => this.showBanner(text, ms);
-    const onNight = () => this.showBanner(`11:00 PM\nNight ${gameState.day} begins`, 4000);
-    const onDawn = () => this.dawnSequence();
-    gameState.events.on('banner', onBanner);
-    gameState.events.on('night', onNight);
-    gameState.events.on('dawn', onDawn);
-    this.events.once('shutdown', () => {
-      gameState.events.off('banner', onBanner);
-      gameState.events.off('night', onNight);
-      gameState.events.off('dawn', onDawn);
-    });
+    const handlers: [string, (...a: never[]) => void][] = [
+      ['banner', (text: string, ms: number) => this.showBanner(text, ms)],
+      ['night', () => this.showBanner(`11:00 PM\nNight ${gameState.day} begins`, 4000)],
+      ['dawn', () => this.dawnSequence()],
+      ['hurt', () => this.flashHurt()],
+      ['death', () => this.blackoutSequence()],
+      ['sleep', () => this.sleepSequence()],
+    ];
+    for (const [e, h] of handlers) gameState.events.on(e, h);
+    this.events.once('shutdown', () => handlers.forEach(([e, h]) => gameState.events.off(e, h)));
 
     if (DEBUG) {
       // T: jump to 5 minutes before the next day/night change
-      this.input.keyboard!.on('keydown-T', () => {
-        gameState.setMinutes(gameState.isNight ? CLOCK.nightEnd - 5 : CLOCK.nightStart - 5);
-      });
+      this.input.keyboard!.on('keydown-T', () => gameState.setMinutes(gameState.isNight ? CLOCK.nightEnd - 5 : CLOCK.nightStart - 5));
     }
   }
 
-  update(_time: number, delta: number): void {
+  update(time: number, delta: number): void {
     gameState.tick(delta);
 
     this.clockText.setText(`Day ${gameState.day}  ${gameState.timeText}`);
     const night = gameState.isNight;
     const late = gameState.minutes >= CLOCK.nightStart - 60 && !night; // the last hour before 11 PM
-    this.clockText.setColor(night ? '#9ab4ff' : late ? '#ffb060' : '#e8e2f4');
-    this.icon.setFillStyle(night ? 0x9ab4ff : 0xf0d060);
+    this.clockText.setColor(night ? '#61a19f' : late ? '#a56850' : '#83b3b0');
+    this.icon.setFillStyle(night ? 0x83b3b0 : 0xa18463);
     this.taskText.setText(TASK_TEXT[gameState.task]);
+    const found = gameState.disksFound.length;
+    this.diskText.setText(found ? `Disks ${found}/${TOTAL_DISKS}  (watched ${gameState.disksWatched.length})` : '');
+    if (this.shownHealth !== gameState.health) this.drawHearts();
 
     this.ambient?.setNight(gameState.darkness);
     this.ambient?.setIndoors(gameState.indoors);
-    this.fireworks(_time);
+    this.ambient?.setDread(gameState.dread);
+    this.fireworks(time);
+  }
+
+  private drawHearts(): void {
+    this.shownHealth = gameState.health;
+    const g = this.hearts.clear();
+    for (let i = 0; i < gameState.maxHealth; i++) {
+      const full = i < gameState.health;
+      HEART.forEach((row, y) =>
+        [...row].forEach((c, x) => {
+          if (c !== '#') return;
+          g.fillStyle(full ? (y === 1 && x === 1 ? 0xa56850 : 0x7b383a) : 0x48313b);
+          g.fillRect(4 + i * 9 + x, 3 + y, 1, 1);
+        }),
+      );
+    }
   }
 
   // Distant fireworks from the villages outside, at dusk and night: a flash, then the bang arrives later.
@@ -94,30 +122,72 @@ export class HudScene extends Phaser.Scene {
     this.tweens.add({ targets: this.banner, alpha: 1, duration: 300, yoyo: true, hold: ms, ease: 'Linear' });
   }
 
-  // 5 AM: the night is over. Fade out, show the summary, start the next day, fade in.
-  private dawnSequence(): void {
+  private flashHurt(): void {
+    this.cameras.main.shake(180, 0.01);
+    this.hurtFlash.setAlpha(0.45);
+    this.tweens.add({ targets: this.hurtFlash, alpha: 0, duration: 400 });
+  }
+
+  /** Fade to black, show lines one after another, run `middle` while black, fade back in. */
+  private blackScreen(lines: string[], middle: () => void, fadeMs = 900): void {
     gameState.paused = true;
     gameState.inputLocked = true;
-    const night = gameState.day;
     this.tweens.killTweensOf([this.fade, this.fadeText]);
-    this.tweens.add({ targets: this.fade, alpha: 1, duration: 1000 });
-    this.fadeText.setText(`5:00 AM\nYou survived Night ${night}`);
-    this.tweens.add({ targets: this.fadeText, alpha: 1, duration: 800, delay: 1000, hold: 2200, yoyo: true });
-    this.time.delayedCall(4800, () => {
-      gameState.day += 1;
-      this.fadeText.setText(`Day ${gameState.day}`);
-      this.tweens.add({ targets: this.fadeText, alpha: 1, duration: 500, hold: 900, yoyo: true });
-    });
-    this.time.delayedCall(6700, () => {
+    this.tweens.add({ targets: this.fade, alpha: 1, duration: fadeMs });
+    const per = 2200;
+    lines.forEach((line, i) =>
+      this.time.delayedCall(fadeMs + i * per, () => {
+        this.fadeText.setText(line).setAlpha(0);
+        this.tweens.add({ targets: this.fadeText, alpha: 1, duration: 400, hold: per - 1000, yoyo: true });
+      }),
+    );
+    this.time.delayedCall(fadeMs + 200, middle);
+    this.time.delayedCall(fadeMs + lines.length * per, () =>
       this.tweens.add({
         targets: this.fade,
         alpha: 0,
-        duration: 1000,
+        duration: 900,
         onComplete: () => {
           gameState.paused = false;
           gameState.inputLocked = false;
         },
-      });
+      }),
+    );
+  }
+
+  // 5 AM: the night is over.
+  private dawnSequence(): void {
+    const night = gameState.day;
+    this.blackScreen([`5:00 AM\nYou survived Night ${night}`, `Day ${night + 1}`], () => {
+      gameState.day += 1;
+      void saveGame();
     });
+  }
+
+  // Your bed (after 8 PM): sleep until 7 AM. Saves the game.
+  private sleepSequence(): void {
+    const night = gameState.isNight;
+    const lines = night ? ['You sleep.', `Night ${gameState.day} passes.`] : ['You sleep.'];
+    lines.push(`Day ${gameState.day + 1}`);
+    this.blackScreen(lines, () => {
+      gameState.skipTo(7 * 60, gameState.day + 1);
+      gameState.heal(gameState.maxHealth);
+      void saveGame();
+    });
+  }
+
+  // Health reached 0: black out, wake up in your room the next morning.
+  private blackoutSequence(): void {
+    this.blackScreen(['...', 'You wake up in your room.\nYou do not remember walking back.'], () => {
+      gameState.deaths += 1;
+      gameState.skipTo(7 * 60, gameState.day + 1);
+      gameState.heal(gameState.maxHealth);
+      gameState.dread = 0;
+      void saveGame();
+      this.scene.stop(SCENE.Game);
+      this.scene.stop(SCENE.Interior);
+      this.scene.launch(SCENE.Interior, homeStart(this));
+      this.scene.bringToTop();
+    }, 400);
   }
 }

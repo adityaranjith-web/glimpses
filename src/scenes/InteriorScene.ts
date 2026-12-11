@@ -1,34 +1,36 @@
 import Phaser from 'phaser';
-import { Facing, SCENE, interiorKey } from '../config';
+import { DEPTH, Facing, GAME_HEIGHT, SCENE, interiorKey } from '../config';
 import { Player } from '../entities/Player';
 import { gameState } from '../systems/GameState';
 import { Lighting } from '../systems/Lighting';
-import { buildMap } from '../systems/MapVisuals';
+import { buildMap, BuiltMap } from '../systems/MapVisuals';
 import { Particles } from '../systems/Particles';
+import type { InteriorStart } from '../systems/places';
+import { saveGame } from '../systems/SaveSystem';
 import type { TileAnimator } from '../systems/TileAnimator';
+import { Prompt } from '../ui/Prompt';
 
-interface InteriorData {
-  id: string;
-  title: string;
-  returnX: number; // where to put the player back on the campus map
-  returnY: number;
-  returnFacing: Facing;
-}
+const USE_DISTANCE = 26;
+const SLEEP_FROM = 20 * 60; // you can go to bed from 8 PM (or any time at night)
 
-// A small separate map (src/maps/interiors/<id>.json) for one building.
+// A small separate map (src/maps/interiors/<id>.json) for one building. Your bed (sleep, saves the
+// game) is in Hostel Block 3; TVs play floppy disks you found at night.
 export class InteriorScene extends Phaser.Scene {
   private player!: Player;
   private lighting!: Lighting;
   private particles!: Particles;
   private animator!: TileAnimator;
-  private info!: InteriorData;
+  private info!: InteriorStart;
   private leaving = false;
+  private prompt!: Prompt;
+  private useKeys!: Phaser.Input.Keyboard.Key[];
+  private furniture: BuiltMap['propList'] = [];
 
   constructor() {
     super(SCENE.Interior);
   }
 
-  init(data: InteriorData): void {
+  init(data: InteriorStart): void {
     this.info = data;
   }
 
@@ -37,19 +39,28 @@ export class InteriorScene extends Phaser.Scene {
     gameState.indoors = true;
     if (!this.scene.isActive(SCENE.Hud)) this.scene.launch(SCENE.Hud);
 
-    const { map, ground, animator, lights } = buildMap(this, interiorKey(this.info.id));
+    const { map, ground, animator, lights, propList } = buildMap(this, interiorKey(this.info.id));
     this.animator = animator;
-    this.cameras.main.setBackgroundColor('#000000');
+    this.furniture = propList.filter((p) => p.name === 'bed' || p.name === 'tv');
+    this.cameras.main.setBackgroundColor('#262d2f');
 
     const start = map.findObject('spawns', (o) => o.name === 'player_start')!;
     const exit = map.findObject('exits', (o) => o.name === 'exit')!;
     const ex = exit.x! + exit.width! / 2;
     const ey = exit.y! + exit.height! / 2;
-    // Face away from the exit when arriving.
-    const dx = start.x! - ex;
-    const dy = start.y! - ey;
-    const facing: Facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
-    this.player = new Player(this, start.x!, start.y!, facing);
+    let sx = start.x!, sy = start.y!;
+    let facing: Facing;
+    const bed = this.furniture.find((f) => f.name === 'bed');
+    if (this.info.spawn === 'bed' && bed) {
+      sx = bed.x + 16;
+      sy = bed.y + 10;
+      facing = 'down';
+    } else {
+      // Face away from the exit when arriving.
+      const dx = sx - ex, dy = sy - ey;
+      facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+    }
+    this.player = new Player(this, sx, sy, facing);
     this.physics.add.collider(this.player.sprite, ground);
 
     const zone = this.add.zone(ex, ey, exit.width!, exit.height!);
@@ -58,16 +69,21 @@ export class InteriorScene extends Phaser.Scene {
 
     this.lighting = new Lighting(this, this.player.sprite, this.player.facing, lights, false);
     this.particles = new Particles(this, [], false);
+    this.prompt = new Prompt(this);
+    const kb = this.input.keyboard!;
+    this.useKeys = [kb.addKey('E'), kb.addKey('SPACE')];
 
     this.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     this.cameras.main.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     this.cameras.main.startFollow(this.player.sprite, true);
     this.cameras.main.fadeIn(200);
 
+    const title = (map.properties as { name: string; value: string }[] | undefined)?.find((p) => p.name === 'title')?.value ?? this.info.title;
     this.add
-      .text(4, 14, this.info.title, { fontFamily: 'monospace', fontSize: '8px', color: '#d8d2e8', stroke: '#000000', strokeThickness: 2 })
+      .text(4, GAME_HEIGHT - 4, title, { fontFamily: 'monospace', fontSize: '8px', color: '#83b3b0', stroke: '#262d2f', strokeThickness: 2 })
+      .setOrigin(0, 1)
       .setScrollFactor(0)
-      .setDepth(600);
+      .setDepth(DEPTH.dialogue);
   }
 
   private leave(): void {
@@ -79,10 +95,50 @@ export class InteriorScene extends Phaser.Scene {
     );
   }
 
+  private near(): BuiltMap['propList'][number] | undefined {
+    const p = this.player.sprite;
+    // From the prop's bottom edge to the player's feet
+    return this.furniture.find((f) => Phaser.Math.Distance.Between(f.x + f.w / 2, f.y, p.x, p.y + 8) < USE_DISTANCE);
+  }
+
+  private use(f: BuiltMap['propList'][number]): void {
+    if (f.name === 'bed') {
+      if (!gameState.isNight && gameState.minutes < SLEEP_FROM) {
+        gameState.banner('Not tired yet.\n(You can sleep from 8 PM.)', 2500);
+        return;
+      }
+      gameState.events.emit('sleep');
+      return;
+    }
+    // TV: play the lowest-numbered disk you found but have not watched.
+    const disk = [...gameState.disksFound].sort((a, b) => a - b).find((d) => !gameState.disksWatched.includes(d));
+    if (!disk) {
+      gameState.banner(gameState.disksFound.length ? 'You have watched every disk you found.' : 'Static. You need a floppy disk.', 2500);
+      return;
+    }
+    gameState.paused = true;
+    gameState.inputLocked = true;
+    this.scene.launch(SCENE.Tape, { disk, returnTo: SCENE.Interior });
+    this.scene.bringToTop(SCENE.Tape);
+    this.scene.get(SCENE.Tape).events.once('tape-done', () => {
+      gameState.disksWatched.push(disk);
+      gameState.paused = false;
+      gameState.inputLocked = false;
+      void saveGame();
+      this.scene.resume();
+    });
+    this.scene.pause();
+  }
+
   update(time: number, delta: number): void {
     this.animator.update(time);
     this.particles.update(time, delta);
     this.player.update();
     this.lighting.setFacing(this.player.facing);
+
+    const f = gameState.inputLocked ? undefined : this.near();
+    if (f) this.prompt.show(f.x + f.w / 2, f.y - f.h - 2, f.name === 'bed' ? 'Sleep' : 'Insert disk');
+    else this.prompt.hide();
+    if (f && this.useKeys.some((k) => Phaser.Input.Keyboard.JustDown(k))) this.use(f);
   }
 }

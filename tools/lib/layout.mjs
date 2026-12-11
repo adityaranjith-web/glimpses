@@ -47,4 +47,7 @@ export const PROPS = {
   clothesline: { w: 48, h: 32, foot: [3, 1], solid: false },
   potted_plant: { w: 16, h: 24, foot: [1, 1], solid: true },
   streetlamp: { w: 16, h: 32, foot: [1, 1], solid: true, light: { radius: 44, dy: -26, warm: true } },
+  bed: { w: 32, h: 16, foot: [2, 1], solid: true }, // your bed in your hostel room: sleep here
+  tv: { w: 16, h: 24, foot: [1, 1], solid: true }, // insert floppy disks here
+  floppy: { w: 10, h: 10, foot: [1, 1], solid: false }, // night pickup (placed via the items layer)
 };

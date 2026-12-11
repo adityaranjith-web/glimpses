@@ -245,6 +245,44 @@ function sheetFor(kind, coat) {
   return { W, H, sheet };
 }
 
+// ---------------- the night entity ("something"): tall, dark, wrong ----------------
+function shade(dir, f) {
+  const hem = ['m.m.m.mm', '.m.mm.m.', 'mm.m.m.m', 'm.mm.m.m'][f];
+  const eyes = dir === 'down' ? '....meemmeem....' : dir === 'up' ? '....mmmmmmmm....' : '.....mmmmmeem...';
+  return frameFromRows([
+    '.....llmmll.....',
+    '....lmmmmmmm....',
+    '....mmmmmmmm....',
+    eyes,
+    '....mmmmmmmm....',
+    '.....mmmmmm.....',
+    '....smmmmmms....',
+    '...smmmmmmmms...',
+    '...smmmmmmmms...',
+    '..ssmmmmmmmmss..',
+    '..smmmmmmmmmms..',
+    '..smmmmmmmmmms..',
+    '..ssmmmmmmmmss..',
+    '...smmmmmmmms...',
+    '....' + hem + '....',
+  ]);
+}
+{
+  const file = join(ROOT, 'assets', 'placeholder', 'entities', 'shade.png');
+  if (!existsSync(file) || FORCE) {
+    const W = 6 * F, H = 3 * F;
+    const sheet = new Uint8Array(W * H * 4);
+    const coat = { main: C.nightTeal, shade: C.black, light: C.tealDeep, eye: C.tealPale, nose: C.black };
+    ['down', 'up', 'right'].forEach((dir, row) => {
+      for (let f = 0; f < 4; f++) render(sheet, W, f, row, shade(dir, f), coat);
+      render(sheet, W, 4, row, shade(dir, 0), coat);
+      render(sheet, W, 5, row, shade(dir, 2), coat);
+    });
+    writePng(file, W, H, sheet);
+    console.log('wrote entities/shade');
+  }
+}
+
 const COATS = {
   cat_ginger: { kind: 'cat', main: C.terracotta, shade: C.rust, light: C.sand, eye: C.seaTeal, nose: C.brick, patch: C.sand },
   cat_grey: { kind: 'cat', main: C.grey, shade: C.greyWarm, light: C.sage, eye: C.olive, nose: C.plum, patch: C.sage },

@@ -13,6 +13,7 @@ const particleUrls = import.meta.glob<string>('../../assets/placeholder/particle
 const sheetUrls = {
   ...import.meta.glob<string>('../../assets/characters/**/*.png', { query: '?url', import: 'default', eager: true }),
   ...import.meta.glob<string>('../../assets/placeholder/animals/*.png', { query: '?url', import: 'default', eager: true }),
+  ...import.meta.glob<string>('../../assets/placeholder/entities/*.png', { query: '?url', import: 'default', eager: true }),
 };
 const baseName = (path: string) => path.split('/').pop()!.replace(/\.(json|png)$/, '');
 

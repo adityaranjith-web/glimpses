@@ -54,6 +54,18 @@
 - Campus residents (`src/data/residents.ts`): 12 students, 20 cats, 2 dogs, each with a stable id and name
   for future character work. They wander by day (students keep to paths, animals go anywhere open; cats nap),
   stop and face you when you talk (E), and only the animals stay out at night. Lines are shared placeholders.
+- Gameplay loop (STORY.md 6b):
+  - Health (5 hearts, HUD top-left). Rest on any bench (E) to heal; E again to stand.
+  - Your room: Hostel Block 3, first room. Bed (E) from 8 PM: sleep to 7 AM next day, full health, saves.
+  - Night entity (`src/entities/Chaser.ts`, art `assets/placeholder/entities/shade.png`): from 11:30 PM to
+    4:30 AM, outdoors. Night 1 it only watches; from Night 2 it can hunt (follows paths, 54 px/s vs your 70,
+    gives up after 22 s or 24 tiles). Its eyes show in the dark. A low pulse in the audio rises as it gets close.
+  - Blackout at 0 health: wake up in your room next morning, `deaths` +1, saved.
+  - 5 floppy disks around campus (night only). TVs in your room, the gate house, Academic Central and Central
+    Wing 3 play them as 8-bit slideshows (`TapeScene`, content in `src/data/tapes.ts`).
+  - At night, cats within 6 tiles stop and stare at you.
+  - Save system (`src/systems/SaveSystem.ts`): localStorage today; `SaveBackend` interface ready for Supabase.
+    Title screen shows Continue when a save exists (N = new game).
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.
@@ -61,11 +73,13 @@
   dropped into `src/maps/interiors/<id>.json` load automatically; link a campus door to one with the door
   object's `interior` property (and `exitX`/`exitY` for the return point).
 - Keep PLAYER_SPEED in `src/config.ts` and `tools/generate-maps.mjs` in sync.
-- `window.__game` is exposed in dev mode only, for console debugging.
+- `window.__game` and `window.__state` are exposed in dev mode only, for console debugging.
 - `reference/` is git-ignored (reference image only, never loaded by the game).
 - No external assets yet; CREDITS.md will be created when the first one is added.
 
 ## Next
+- Supabase: auth + a saves table, then a SupabaseSave backend in SaveSystem.ts.
+- Night rules notice (the Caretaker's rules) and what breaking them does.
 - Integer-only (pixel-perfect) scaling instead of FIT.
 - Night danger: rules notice, entities, what happens if you break a rule.
 - 8-bit memory interlude minigame after each night (hook: the 'dawn' event in HudScene).

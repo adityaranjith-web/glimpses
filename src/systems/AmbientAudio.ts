@@ -10,6 +10,7 @@ export class AmbientAudio {
   private readonly windFilter: BiquadFilterNode;
   private readonly humGain: GainNode;
   private readonly out: AudioNode;
+  private readonly dreadGain: GainNode;
   private night = 0;
   private indoors = false;
 
@@ -63,6 +64,18 @@ export class AmbientAudio {
     this.lfo(0.2, 0.15, wobble.gain);
 
     noise.start();
+
+    // --- dread: a low pulse like a slow heartbeat, louder when something is close ---
+    this.dreadGain = ctx.createGain();
+    this.dreadGain.gain.value = 0;
+    const low = ctx.createOscillator();
+    low.type = 'sine';
+    low.frequency.value = 52;
+    const pulse = ctx.createGain();
+    pulse.gain.value = 0.5;
+    low.connect(pulse).connect(this.dreadGain).connect(destination);
+    this.lfo(1.3, 0.5, pulse.gain);
+    low.start();
   }
 
   private lfo(rateHz: number, depth: number, param: AudioParam): void {
@@ -102,6 +115,11 @@ export class AmbientAudio {
     thump.connect(tg).connect(this.out);
     thump.start(t);
     thump.stop(t + 0.35);
+  }
+
+  /** 0..1: something is near. */
+  setDread(level: number): void {
+    this.dreadGain.gain.setTargetAtTime(0.09 * level, this.ctx.currentTime, 0.4);
   }
 
   /** 0 = day, 1 = full night. */

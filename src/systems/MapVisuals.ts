@@ -14,6 +14,8 @@ export interface BuiltMap {
   animator: TileAnimator;
   lights: LightSource[];
   props: Phaser.GameObjects.Image[];
+  /** Every prop by name, with its bottom-left corner (benches, beds, TVs...) */
+  propList: { name: string; x: number; y: number; w: number; h: number }[];
 }
 
 // Builds a Tiled map: the hidden logic layer, the art layers, animated tiles, y-sorted props and light sources.
@@ -47,6 +49,7 @@ export function buildMap(scene: Phaser.Scene, key: string): BuiltMap {
 
   // Props: Tiled tile objects from the "props" image collection. Texture key = PNG file name.
   const props: Phaser.GameObjects.Image[] = [];
+  const propList: BuiltMap['propList'] = [];
   const raw = scene.cache.tilemap.get(key)?.data as {
     tilesets: { firstgid: number; tiles?: { id: number; image?: string }[] }[];
     layers: { name: string; objects?: { gid?: number; x: number; y: number }[] }[];
@@ -59,10 +62,12 @@ export function buildMap(scene: Phaser.Scene, key: string): BuiltMap {
     if (!image) continue;
     const name = image.split('/').pop()!.replace('.png', '');
     if (!scene.textures.exists(propKey(name))) continue;
-    props.push(scene.add.image(o.x, o.y, propKey(name)).setOrigin(0, 1).setDepth(DEPTH.entity(o.y)));
+    const img = scene.add.image(o.x, o.y, propKey(name)).setOrigin(0, 1).setDepth(DEPTH.entity(o.y));
+    props.push(img);
+    propList.push({ name, x: o.x, y: o.y, w: img.width, h: img.height });
     const l = PROP_LIGHTS[name];
     if (l) lights.push({ x: o.x + l.dx, y: o.y + l.dy, radius: l.radius, warm: true, flicker: false });
   }
 
-  return { map, ground, animator, lights, props };
+  return { map, ground, animator, lights, props, propList };
 }

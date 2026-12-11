@@ -13,7 +13,37 @@ class GameState {
   paused = false; // clock stops (e.g. during the dawn sequence)
   inputLocked = false; // player can't move (dialogue, cutscenes)
   indoors = false; // set by the scenes; used by ambient audio
+  dread = 0; // 0..1, how close something is (not saved); drives the dread audio
   task: TaskState = 'none';
+
+  // Survival
+  readonly maxHealth = 5;
+  health = 5;
+  private invulnerableUntil = 0;
+
+  // Story progress (saved). STORY.md section 8 lists the flags the ending will need.
+  deaths = 0;
+  disksFound: number[] = [];
+  disksWatched: number[] = [];
+  flags: Record<string, number | boolean | string> = {};
+
+  /** Lose health (with a short grace period). Emits 'hurt', or 'death' at 0. */
+  damage(amount: number, now: number): void {
+    if (now < this.invulnerableUntil || this.health <= 0) return;
+    this.invulnerableUntil = now + 1500;
+    this.health = Math.max(0, this.health - amount);
+    this.events.emit(this.health > 0 ? 'hurt' : 'death');
+  }
+
+  heal(amount: number): void {
+    this.health = Math.min(this.maxHealth, this.health + amount);
+  }
+
+  /** Jump the clock without the night/dawn events (sleeping, waking up after a blackout). */
+  skipTo(minutes: number, day: number): void {
+    this.minutes = minutes;
+    this.day = day;
+  }
 
   reset(): void {
     this.day = 1;
@@ -22,6 +52,12 @@ class GameState {
     this.inputLocked = false;
     this.indoors = false;
     this.task = 'none';
+    this.health = this.maxHealth;
+    this.invulnerableUntil = 0;
+    this.deaths = 0;
+    this.disksFound = [];
+    this.disksWatched = [];
+    this.flags = {};
   }
 
   static phaseAt(minutes: number): Phase {

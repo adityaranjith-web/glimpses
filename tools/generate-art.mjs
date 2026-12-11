@@ -403,9 +403,42 @@ function streetlamp() {
   p.rect(6, 7, 4, 1, C.plumDeep);
   return p;
 }
+function bed() {
+  const p = new Img(32, 16);
+  shadow(p, 1, 15, 30);
+  p.rect(0, 2, 32, 12, C.maroon); // frame
+  p.rect(1, 3, 30, 9, C.tealPale); // sheet
+  p.rect(2, 4, 7, 6, C.sage); p.rect(2, 4, 7, 1, C.tealPale); // pillow
+  p.rect(11, 3, 20, 9, C.seaTeal); // blanket
+  for (let x = 13; x < 31; x += 4) p.rect(x, 4, 1, 7, C.teal);
+  p.rect(11, 3, 1, 9, C.tealPale); // folded edge
+  p.rect(0, 12, 32, 2, C.plumDeep);
+  for (const x of [1, 29]) p.rect(x, 14, 2, 1, C.plumDeep);
+  return p;
+}
+function tv() {
+  const p = new Img(16, 24);
+  shadow(p, 2, 23, 12);
+  p.rect(4, 15, 8, 8, C.greyWarm); p.rect(4, 15, 8, 1, C.grey); // table
+  p.px(5, 1, C.grey); p.px(6, 2, C.grey); p.px(10, 1, C.grey); p.px(9, 2, C.grey); // antenna
+  p.rect(1, 3, 14, 12, C.plumDeep); // case
+  p.rect(2, 4, 10, 9, C.nightTeal); // screen
+  p.px(3, 5, C.tealLight); p.px(4, 5, C.seaTeal); p.px(3, 6, C.seaTeal);
+  p.rect(13, 5, 1, 1, C.terracotta); p.rect(13, 8, 1, 3, C.greyWarm); // knob, slot
+  return p;
+}
+function floppy() {
+  const p = new Img(10, 10);
+  p.rect(0, 0, 10, 10, C.black);
+  p.rect(1, 1, 8, 8, C.teal);
+  p.rect(3, 1, 4, 3, C.sage); p.rect(5, 1, 1, 2, C.greyWarm); // shutter
+  p.rect(2, 5, 6, 3, C.sand); p.rect(3, 6, 4, 1, C.rust); // label
+  p.px(8, 8, C.black);
+  return p;
+}
 const propArt = {
   bench, bicycle_teal: () => bicycle(C.teal), bicycle_red: () => bicycle(C.brick), notice_board: noticeBoard,
-  chappals, clothesline, potted_plant: pottedPlant, streetlamp,
+  chappals, clothesline, potted_plant: pottedPlant, streetlamp, bed, tv, floppy,
 };
 for (const [name, def] of Object.entries(PROPS)) {
   const img = propArt[name]();

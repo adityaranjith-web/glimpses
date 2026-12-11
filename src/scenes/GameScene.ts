@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { CAMPUS_MAP, DEBUG, DEPTH, Facing, SCENE } from '../config';
 import { NPCS } from '../data/npcs';
 import { Npc } from '../entities/Npc';
 import { Wanderer } from '../entities/Wanderer';
@@ -12,6 +11,10 @@ import { Particles } from '../systems/Particles';
 import type { TileAnimator } from '../systems/TileAnimator';
 import { DialogueBox } from '../ui/DialogueBox';
 import { Minimap } from '../ui/Minimap';
+import { Prompt } from '../ui/Prompt';
+import { Chaser } from '../entities/Chaser';
+import { CAMPUS_MAP, DEBUG, DEPTH, Facing, SCENE, TILE, propKey } from '../config';
+import { saveGame } from '../systems/SaveSystem';
 
 interface SpawnData {
   spawnX?: number;
@@ -37,6 +40,13 @@ export class GameScene extends Phaser.Scene {
   private wanderers: Wanderer[] = [];
   private fileItem?: Phaser.GameObjects.Rectangle;
   private talkKeys!: Phaser.Input.Keyboard.Key[];
+  private chaser!: Chaser;
+  private prompt!: Prompt;
+  private benches: { x: number; y: number }[] = []; // seat centres
+  private resting: { x: number; y: number } | null = null;
+  private nextHeal = 0;
+  private floppies: { img: Phaser.GameObjects.Image; disk: number }[] = [];
+  private staring = new Set<Wanderer>();
   private entering = false;
   private spawn?: SpawnData;
 
@@ -53,7 +63,10 @@ export class GameScene extends Phaser.Scene {
     gameState.indoors = false;
     if (!this.scene.isActive(SCENE.Hud)) this.scene.launch(SCENE.Hud);
 
-    const { map, ground, animator, lights } = buildMap(this, CAMPUS_MAP);
+    const { map, ground, animator, lights, propList } = buildMap(this, CAMPUS_MAP);
+    this.benches = propList.filter((p) => p.name === 'bench').map((p) => ({ x: p.x + p.w / 2, y: p.y - 7 }));
+    this.resting = null;
+    this.staring.clear();
     this.animator = animator;
 
     // Player start: coming back out of a building, or the start point at the Main Gate.
@@ -91,6 +104,20 @@ export class GameScene extends Phaser.Scene {
       this.physics.add.overlap(this.player.sprite, this.fileItem, () => this.collectFile());
     }
 
+    // Floppy disks: only out at night, gone once picked up.
+    this.floppies = [];
+    for (const o of map.getObjectLayer('items')?.objects ?? []) {
+      if (o.type !== 'floppy') continue;
+      const disk = Number(prop(o, 'disk'));
+      if (gameState.disksFound.includes(disk)) continue;
+      const img = this.add.image(o.x!, o.y!, propKey('floppy')).setDepth(DEPTH.entity(o.y! + 4)).setVisible(false);
+      this.physics.add.existing(img, true);
+      this.physics.add.overlap(this.player.sprite, img, () => this.pickFloppy(disk, img));
+      this.floppies.push({ img, disk });
+    }
+
+    this.chaser = new Chaser(this, ground, this.player.sprite);
+    this.prompt = new Prompt(this);
     this.dialogue = new DialogueBox(this);
     const kb = this.input.keyboard!;
     this.talkKeys = [kb.addKey('E'), kb.addKey('SPACE')];
@@ -122,6 +149,36 @@ export class GameScene extends Phaser.Scene {
     };
     this.cameras.main.fadeOut(150);
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start(SCENE.Interior, data));
+  }
+
+  private pickFloppy(disk: number, img: Phaser.GameObjects.Image): void {
+    if (!img.visible || gameState.disksFound.includes(disk)) return;
+    gameState.disksFound.push(disk);
+    img.destroy();
+    this.floppies = this.floppies.filter((f) => f.img !== img);
+    gameState.banner('You found a floppy disk.\nFind a TV or monitor to play it.', 3500);
+    void saveGame();
+  }
+
+  // Sitting on a bench restores health, one heart every 2 seconds. E again to stand up.
+  private toggleRest(seat: { x: number; y: number } | null): void {
+    const body = this.player.sprite.body as Phaser.Physics.Arcade.Body;
+    if (this.resting || !seat) {
+      this.resting = null;
+      gameState.inputLocked = false;
+      body.reset(this.player.sprite.x, this.player.sprite.y + 12);
+      return;
+    }
+    this.resting = seat;
+    gameState.inputLocked = true;
+    body.reset(seat.x, seat.y);
+    this.player.facing = 'down';
+    this.nextHeal = this.time.now + 2000;
+  }
+
+  private nearestBench(): { x: number; y: number } | undefined {
+    const p = this.player.sprite;
+    return this.benches.find((b) => Math.abs(b.x - p.x) < 20 && Math.abs(b.y - p.y) < 18);
   }
 
   private collectFile(): void {
@@ -198,6 +255,21 @@ export class GameScene extends Phaser.Scene {
       w.update(time);
     }
     this.fileItem?.setVisible(gameState.task === 'active');
+    for (const f of this.floppies) f.img.setVisible(!day);
+    this.chaser.update(time);
+
+    // At night the cats stop and watch you.
+    for (const w of this.wanderers) {
+      if (w.def.kind !== 'cat') continue;
+      const close = !day && Phaser.Math.Distance.Between(w.sprite.x, w.sprite.y, this.player.sprite.x, this.player.sprite.y) < TILE * 6;
+      if (close) { w.talkTo(this.player.sprite.x, this.player.sprite.y, true); this.staring.add(w); }
+      else if (this.staring.delete(w)) w.talkTo(0, 0, false);
+    }
+
+    if (this.resting && time >= this.nextHeal) {
+      this.nextHeal = time + 2000;
+      if (gameState.health < gameState.maxHealth) gameState.heal(1);
+    }
 
     this.player.update();
     this.lighting.setFacing(this.player.facing);
@@ -208,9 +280,14 @@ export class GameScene extends Phaser.Scene {
     this.dialogue.update(delta);
     const near = this.dialogue.isOpen ? undefined : this.nearestNpc();
     for (const n of [...this.npcs, ...this.wanderers]) n.prompt.setVisible(n === near);
+    const bench = near || this.dialogue.isOpen ? undefined : this.resting ?? this.nearestBench();
+    if (bench) this.prompt.show(bench.x, bench.y - 10, this.resting ? 'Stand up' : gameState.health < gameState.maxHealth ? 'Rest' : 'Sit');
+    else this.prompt.hide();
     if (pressed) {
       if (this.dialogue.isOpen) this.dialogue.next();
       else if (near && !gameState.inputLocked) this.talk(near);
+      else if (this.resting) this.toggleRest(null);
+      else if (bench && !gameState.inputLocked) this.toggleRest(bench);
     }
   }
 }

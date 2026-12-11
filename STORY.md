@@ -157,6 +157,22 @@ Map zones come from CLAUDE.md. Each act is tied to where it plays.
 
 ---
 
+## 6b. Gameplay loop (agreed 2026-12-11)
+
+- **Day and night are polar opposites.** Day: free exploration, people, cats, small tasks, learning what is going on
+  (especially Days 1 and 2). Night: the campus empties, the cats sit and watch you, and you slowly realise something
+  is wrong.
+- **Night 1:** something only watches you from the edge of the light. **From Night 2:** it sometimes chases you.
+  It hurts you on contact; outrun it, get far away, or get indoors.
+- **Health:** 5 hearts. **Rest on a bench** to get health back (one heart every 2 seconds), even at night (risky).
+- **Sleep** in your bed in your hostel room (Hostel Block 3) from 8 PM: skips to 7 AM next day, full health, saves.
+- **Blacking out** (0 health): you wake up in your room the next morning and do not remember walking back. Counted
+  in `deaths` (story flag).
+- **Floppy disks** lie around campus, only visible at night. Put one into a **TV or monitor** to watch a short
+  8-bit animation of part of the story (src/data/tapes.ts).
+- **Progress is saved** (day, time, task, health, deaths, disks, flags) and you continue in your room. Saves are
+  local for now; Supabase comes later.
+
 ## 7. Endings
 
 Choices are remembered across the game. Three endings:

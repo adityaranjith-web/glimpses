@@ -509,7 +509,15 @@ const npcs = [
   placeOnTile('Moss', 'npc', 870, 746, [P('id', 'moss')]), // outside the Academic Blocks
   placeOnTile('Wren', 'npc', 660, 323, [P('id', 'wren')]), // along the Hostel Blocks road
 ];
-const items = [placeOnTile('lost_file', 'item', 800, 628, [P('id', 'lost_file')])]; // Academic courtyard
+const items = [
+  placeOnTile('lost_file', 'item', 800, 628, [P('id', 'lost_file')]), // Academic courtyard
+  // Floppy disks: only visible at night. disk = which tape (src/data/tapes.ts)
+  placeOnTile('floppy_1', 'floppy', 450, 296, [P('disk', 1)]), // Hostel Blocks road
+  placeOnTile('floppy_2', 'floppy', 760, 640, [P('disk', 2)]), // Academic courtyard
+  pointObj('floppy_3', 'floppy', (C[0] - 11) * TS + TS / 2, C[1] * TS + TS / 2, [P('disk', 3)]), // ring corridor
+  placeOnTile('floppy_4', 'floppy', 300, 405, [P('disk', 4)]), // Hostel Complex lawn
+  placeOnTile('floppy_5', 'floppy', 1450, 470, [P('disk', 5)]), // east loop road
+];
 
 // ---- props, lamps and diyas (deterministic scatter) ----
 const R = rngOf(20251021);
@@ -728,14 +736,22 @@ function interior(key, title, type) {
     spawnPt = [6 * TS, (h - 3) * TS];
   } else throw new Error(`unknown interior type ${type}`);
 
+  // Furniture you can use: your bed (Hostel Block 3 is your block) and TVs for floppy disks.
+  const furniture = { h3: [['bed', 1, 1], ['tv', 13, 1]], gate: [['tv', 9, 1]], a2: [['tv', 12, 1]], w3: [['tv', 10, 1]] }[key] ?? [];
+  const propObjs = furniture.map(([name, x, y]) => {
+    for (let k = 0; k < PROPS[name].foot[0]; k++) set(x + k, y, PROP);
+    return { gid: propGid(name), name, type: 'prop', x: x * TS, y: (y + 1) * TS, width: PROPS[name].w, height: PROPS[name].h, properties: [] };
+  });
+
   const map = tiledMap({
-    w, h,
+    w, h, withProps: true,
     tileLayers: [{ name: 'ground', data: Array.from(g), visible: false }, ...buildVisual(g, w, h, { oob: WALL, seed: key.length * 31, interior: true })],
     objectLayers: {
+      props: propObjs,
       exits: [rectObj('exit', 'exit', ...exit)],
       spawns: [pointObj('player_start', 'spawn', spawnPt[0], spawnPt[1])],
     },
-    props: [P('title', title), P('interiorType', type)],
+    props: [P('title', key === 'h3' ? 'Hostel Block 3 - your room' : title), P('interiorType', type)],
   });
   writeFileSync(join(OUT, 'interiors', `${key}.json`), JSON.stringify(map));
 }
