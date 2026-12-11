@@ -11,7 +11,7 @@ export class Minimap {
   private readonly ox: number;
   private readonly oy: number;
 
-  constructor(scene: Phaser.Scene, map: Phaser.Tilemaps.Tilemap, private readonly target: Phaser.GameObjects.Rectangle) {
+  constructor(scene: Phaser.Scene, map: Phaser.Tilemaps.Tilemap, private readonly target: { x: number; y: number }) {
     const mapW = map.width;
     const mapH = map.height;
     this.ox = Math.floor((GAME_WIDTH - mapW) / 2);

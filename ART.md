@@ -67,6 +67,14 @@ Keep a `palette.gpl` / `.hex` file of exactly these colours in your art tool. Ev
 - No deity imagery. Rangoli designs are original geometric/floral patterns.
 - The scary things are emptiness, the PA system, the entity, wrongness in ordinary places.
 
+## Character sheets
+- In-game characters are currently **16x16** (the imported CC0 sprites), not the 16x24 planned above. Pick one size before final art.
+- One PNG per character or animal, 16x16 frames, 6 columns:
+  - Row 0 down, row 1 up, row 2 right (left is mirrored in-game). Columns: walk 0-3, idle 0-1.
+  - Animals have a 4th row: sit 0-1, sleep 0-1 (sheet 96x64). People are 96x48.
+- Files: `assets/characters/**/<name>.png` (people), `assets/placeholder/animals/<name>.png` (cats, dogs). Every PNG there loads automatically as `sheet-<name>`.
+- Who uses which sheet: `src/data/residents.ts`.
+
 ## Animation
 - Base frame rate: 8 fps for walks, 6 fps for idles, 10-12 fps for flames and short effects.
 - Walk cycles: 4 frames per direction. Characters have 4 directions (down, up, left, right). Right can be a mirrored left **only** if the design is symmetrical (bags, hair parts, etc. must not flip wrongly).

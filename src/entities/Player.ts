@@ -1,30 +1,29 @@
 import Phaser from 'phaser';
-import { DEPTH, Facing, PLAYER_SPEED, TILE } from '../config';
+import { DEPTH, Facing, PLAYER_SPEED } from '../config';
+import { PLAYER_SHEET } from '../data/residents';
 import { gameState } from '../systems/GameState';
+import { ensureAnims, playPose, sheetKey } from './anims';
 
-const NOSE: Record<Facing, [number, number]> = { up: [0, -5], down: [0, 5], left: [-5, 0], right: [5, 0] };
-
-// 16x16 placeholder player. Moves in 4 directions only (no diagonals) and remembers which way it faces.
+// The player: a 16x16 animated sprite. Moves in 4 directions only (no diagonals).
 export class Player {
-  readonly sprite: Phaser.GameObjects.Rectangle;
+  readonly sprite: Phaser.GameObjects.Sprite;
   facing: Facing;
-  private readonly nose: Phaser.GameObjects.Rectangle; // small mark on the facing edge
   private readonly body: Phaser.Physics.Arcade.Body;
   private readonly cursors: Phaser.Types.Input.Keyboard.CursorKeys;
   private readonly wasd: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
 
   constructor(scene: Phaser.Scene, x: number, y: number, facing: Facing = 'down') {
     this.facing = facing;
-    this.sprite = scene.add.rectangle(x, y, TILE, TILE, 0xe8c36a).setDepth(10);
-    this.nose = scene.add.rectangle(x, y, 4, 4, 0x6a4a1a).setDepth(11);
+    ensureAnims(scene, PLAYER_SHEET);
+    this.sprite = scene.add.sprite(x, y, sheetKey(PLAYER_SHEET), 4);
     scene.physics.add.existing(this.sprite);
     this.body = this.sprite.body as Phaser.Physics.Arcade.Body;
-    this.body.setSize(12, 12); // slightly smaller than the sprite so 2-tile doors are forgiving
+    this.body.setSize(10, 8).setOffset(3, 8); // feet only, so you can walk close to walls
 
     const kb = scene.input.keyboard!;
     this.cursors = kb.createCursorKeys();
     this.wasd = kb.addKeys('W,A,S,D') as typeof this.wasd;
-    this.placeNose();
+    this.refresh(false);
   }
 
   update(): void {
@@ -46,14 +45,11 @@ export class Player {
       }
     }
     this.body.setVelocity(vx, vy);
-    this.placeNose();
+    this.refresh(vx !== 0 || vy !== 0);
   }
 
-  private placeNose(): void {
-    const depth = DEPTH.entity(this.sprite.y + TILE / 2);
-    this.sprite.setDepth(depth);
-    this.nose.setDepth(depth + 0.001);
-    const [nx, ny] = NOSE[this.facing];
-    this.nose.setPosition(this.sprite.x + nx, this.sprite.y + ny);
+  private refresh(moving: boolean): void {
+    playPose(this.sprite, PLAYER_SHEET, moving ? 'walk' : 'idle', this.facing);
+    this.sprite.setDepth(DEPTH.entity(this.sprite.y + 8));
   }
 }

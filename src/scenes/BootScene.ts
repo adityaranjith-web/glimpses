@@ -9,6 +9,11 @@ const interiorUrls = import.meta.glob<string>('../maps/interiors/*.json', { quer
 // Every prop and particle PNG in assets/placeholder/ is loaded automatically (key = file name).
 const propUrls = import.meta.glob<string>('../../assets/placeholder/props/*.png', { query: '?url', import: 'default', eager: true });
 const particleUrls = import.meta.glob<string>('../../assets/placeholder/particles/*.png', { query: '?url', import: 'default', eager: true });
+// Character and animal sheets (16x16 frames, layout in ART.md). Key = sheet-<file name>.
+const sheetUrls = {
+  ...import.meta.glob<string>('../../assets/characters/**/*.png', { query: '?url', import: 'default', eager: true }),
+  ...import.meta.glob<string>('../../assets/placeholder/animals/*.png', { query: '?url', import: 'default', eager: true }),
+};
 const baseName = (path: string) => path.split('/').pop()!.replace(/\.(json|png)$/, '');
 
 // Loads assets, then starts the title.
@@ -27,6 +32,7 @@ export class BootScene extends Phaser.Scene {
     this.load.tilemapTiledJSON(CAMPUS_MAP, campusUrl);
     for (const [path, url] of Object.entries(interiorUrls)) this.load.tilemapTiledJSON(interiorKey(baseName(path)), url);
     for (const [path, url] of Object.entries(propUrls)) this.load.image(propKey(baseName(path)), url);
+    for (const [path, url] of Object.entries(sheetUrls)) this.load.spritesheet(`sheet-${baseName(path)}`, url, { frameWidth: 16, frameHeight: 16 });
     for (const [path, url] of Object.entries(particleUrls)) {
       const name = baseName(path);
       if (name === 'moth') this.load.spritesheet(particleKey(name), url, { frameWidth: 3, frameHeight: 3 });

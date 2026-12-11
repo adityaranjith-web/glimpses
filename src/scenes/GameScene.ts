@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { CAMPUS_MAP, DEBUG, DEPTH, Facing, SCENE } from '../config';
 import { NPCS } from '../data/npcs';
 import { Npc } from '../entities/Npc';
+import { Wanderer } from '../entities/Wanderer';
+import { RESIDENTS } from '../data/residents';
 import { Player } from '../entities/Player';
 import { gameState } from '../systems/GameState';
 import { Lighting } from '../systems/Lighting';
@@ -32,6 +34,7 @@ export class GameScene extends Phaser.Scene {
   private minimap?: Minimap;
   private dialogue!: DialogueBox;
   private npcs: Npc[] = [];
+  private wanderers: Wanderer[] = [];
   private fileItem?: Phaser.GameObjects.Rectangle;
   private talkKeys!: Phaser.Input.Keyboard.Key[];
   private entering = false;
@@ -79,6 +82,8 @@ export class GameScene extends Phaser.Scene {
       this.physics.add.collider(this.player.sprite, npc.sprite);
       this.npcs.push(npc);
     }
+    this.spawnWanderers(ground);
+
     const item = map.getObjectLayer('items')?.objects.find((o) => prop(o, 'id') === 'lost_file');
     if (item) {
       this.fileItem = this.add.rectangle(item.x!, item.y!, 8, 10, 0x438b88).setStrokeStyle(1, 0x83b3b0).setDepth(DEPTH.entity(item.y! + 5));
@@ -125,10 +130,27 @@ export class GameScene extends Phaser.Scene {
     gameState.banner('Got the file.\nBring it back to Moss.', 3000);
   }
 
-  private nearestNpc(): Npc | undefined {
-    let best: Npc | undefined;
+  // Residents and animals start on random open tiles: people on paths, animals on paths or grass.
+  private spawnWanderers(ground: Phaser.Tilemaps.TilemapLayer): void {
+    const paths: [number, number][] = [];
+    const open: [number, number][] = [];
+    ground.forEachTile((t) => {
+      if (t.index === 2) paths.push([t.pixelX + 8, t.pixelY + 8]);
+      if (t.index === 1 || t.index === 5) open.push([t.pixelX + 8, t.pixelY + 8]);
+    });
+    this.wanderers = RESIDENTS.map((def) => {
+      const pool = def.kind === 'human' || Math.random() < 0.4 ? paths : open;
+      const [x, y] = pool[Math.floor(Math.random() * pool.length)];
+      const w = new Wanderer(this, def, x, y, ground);
+      this.physics.add.collider(w.sprite, ground);
+      return w;
+    });
+  }
+
+  private nearestNpc(): Npc | Wanderer | undefined {
+    let best: Npc | Wanderer | undefined;
     let bestDist = TALK_DISTANCE;
-    for (const n of this.npcs) {
+    for (const n of [...this.npcs, ...this.wanderers]) {
       if (!n.present) continue;
       const d = Phaser.Math.Distance.Between(n.sprite.x, n.sprite.y, this.player.sprite.x, this.player.sprite.y);
       if (d < bestDist) {
@@ -139,7 +161,18 @@ export class GameScene extends Phaser.Scene {
     return best;
   }
 
-  private talk(npc: Npc): void {
+  private talk(npc: Npc | Wanderer): void {
+    if (npc instanceof Wanderer) {
+      const lines = npc.def.lines[Math.floor(Math.random() * npc.def.lines.length)];
+      npc.talkTo(this.player.sprite.x, this.player.sprite.y, true);
+      gameState.inputLocked = true;
+      const speaker = npc.def.kind === 'human' ? npc.def.name : `${npc.def.name} (${npc.def.kind})`;
+      this.dialogue.open(speaker, lines, () => {
+        if (!gameState.paused) gameState.inputLocked = false;
+        npc.talkTo(0, 0, false);
+      });
+      return;
+    }
     const before = gameState.task;
     const { pages, task } = npc.def.talk(before, npc.timesTalked);
     npc.timesTalked += 1;
@@ -159,6 +192,11 @@ export class GameScene extends Phaser.Scene {
     this.particles.update(time, delta);
     const day = !gameState.isNight;
     for (const n of this.npcs) n.setPresent(day);
+    // People stay in after dark; the cats and dogs don't.
+    for (const w of this.wanderers) {
+      w.setPresent(day || w.def.kind !== 'human');
+      w.update(time);
+    }
     this.fileItem?.setVisible(gameState.task === 'active');
 
     this.player.update();
@@ -169,7 +207,7 @@ export class GameScene extends Phaser.Scene {
     const pressed = this.talkKeys.some((k) => Phaser.Input.Keyboard.JustDown(k));
     this.dialogue.update(delta);
     const near = this.dialogue.isOpen ? undefined : this.nearestNpc();
-    for (const n of this.npcs) n.prompt.setVisible(n === near);
+    for (const n of [...this.npcs, ...this.wanderers]) n.prompt.setVisible(n === near);
     if (pressed) {
       if (this.dialogue.isOpen) this.dialogue.next();
       else if (near && !gameState.inputLocked) this.talk(near);

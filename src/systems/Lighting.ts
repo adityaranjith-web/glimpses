@@ -55,7 +55,7 @@ export class Lighting {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly target: Phaser.GameObjects.Rectangle,
+    private readonly target: { x: number; y: number },
     facing: Facing,
     private readonly sources: LightSource[],
     private readonly outdoors: boolean,

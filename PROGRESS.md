@@ -47,6 +47,13 @@
 - Night lighting rewritten: dark overlay (palette night colour) with stepped light circles from street lamps,
   diyas (flicker) and the player's torch, plus a warm glow. Distant firework flashes on the view edge with
   spark bursts and a delayed cracker sound (generated). Moths circle lamps at night; dust drifts all day.
+- Real character sprites: the CC0 "10chars" pack is recoloured to the palette and converted by
+  `tools/import-characters.mjs` (30 sheets: 10 characters x 3 palette-swapped looks). Player = char1;
+  story NPCs Pip/Moss/Wren = char5/char10/char6. Walk and idle animations in 4 directions.
+- Cats and dogs: `tools/generate-animals.mjs` draws 6 cat coats and 2 dogs (walk, idle, sit, sleep).
+- Campus residents (`src/data/residents.ts`): 12 students, 20 cats, 2 dogs, each with a stable id and name
+  for future character work. They wander by day (students keep to paths, animals go anywhere open; cats nap),
+  stop and face you when you talk (E), and only the animals stay out at night. Lines are shared placeholders.
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.
@@ -63,5 +70,5 @@
 - Night danger: rules notice, entities, what happens if you break a rule.
 - 8-bit memory interlude minigame after each night (hook: the 'dawn' event in HudScene).
 - GLIMPSE mechanic + battery meter.
-- Character sprites (player and NPCs are still rectangles), real sound design, NPC art replace the placeholders.
+- Give each resident a personality, schedule and own dialogue (STORY.md); Meera, the Caretaker and the Dog sprites; real sound design, NPC art replace the placeholders.
 - Decide how much of the campus is open at the start (the Central ring is the final area).
