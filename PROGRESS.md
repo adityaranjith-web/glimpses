@@ -92,6 +92,11 @@
   the night shift, the morning he was found; more lines throughout. Shots: `src/data/cutscenes.ts`.
 - Ready for AI voiceover/music later: lines have speakers (one file per line can be played from
   CutsceneScene), music tracks are swappable by name.
+- Pause menu on **Esc** (`src/scenes/PauseScene.ts`): Resume, Save checkpoint, Load checkpoint, Restart
+  game, Quit to title. Load / Restart / Quit ask "Are you sure?" (No is selected first). The clock stops while
+  paused. A checkpoint saves your exact position (campus or inside a building) plus everything else; it goes
+  to the browser and Supabase like other saves, and Continue on the title resumes from it. Automatic saves
+  (sleeping, dawn, disks) clear the position, so you wake in your room. No saving before you meet Sneha.
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.

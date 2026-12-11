@@ -17,6 +17,7 @@ export const SCENE = {
   Hud: 'Hud',
   Tape: 'Tape',
   Cutscene: 'Cutscene',
+  Pause: 'Pause',
 } as const;
 
 // In-game clock. All times are minutes since midnight.

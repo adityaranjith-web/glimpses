@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT, SCENE } from '../config';
-import { gameState } from '../systems/GameState';
 import { music } from '../systems/Music';
-import { homeStart } from '../systems/places';
-import { applySave, loadSave } from '../systems/SaveSystem';
+import { startNewGame } from '../systems/flow';
+import { loadSave, startFromSave } from '../systems/SaveSystem';
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
@@ -25,17 +24,10 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: prompt, alpha: 0.35, duration: 900, yoyo: true, repeat: -1 });
 
     const kb = this.input.keyboard!;
-    // New game: the intro cutscene, then you arrive at the Main Gate at 11:40 PM (the arrival night).
-    const newGame = () => {
-      gameState.reset();
-      gameState.skipTo(23 * 60 + 40, 1);
-      gameState.flags.arrivalNight = true;
-      this.scene.start(SCENE.Cutscene, { id: 'intro', next: { scene: SCENE.Game } });
-    };
+    const newGame = () => startNewGame(this);
     kb.once('keydown-ENTER', () => {
       if (!save) return newGame();
-      applySave(save);
-      this.scene.start(SCENE.Interior, homeStart(this)); // continue in your room
+      startFromSave(this, save); // at your checkpoint, or in your room
     });
     if (save) kb.once('keydown-N', newGame);
   }

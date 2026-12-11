@@ -1,6 +1,8 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { CLOCK } from '../config';
+import Phaser from 'phaser';
+import { CLOCK, Facing, SCENE } from '../config';
 import { gameState, TaskState } from './GameState';
+import { homeStart, InteriorStart } from './places';
 
 // What gets saved. Position is not saved: you always continue in your room (Hostel Block 3).
 export interface SaveData {
@@ -14,6 +16,8 @@ export interface SaveData {
   disksFound: number[];
   disksWatched: number[];
   flags: Record<string, number | boolean | string>;
+  /** Set by a checkpoint save (pause menu): where you were. Auto-saves leave it out (you wake in your room). */
+  where?: { scene: 'Game'; x: number; y: number; facing: Facing } | { scene: 'Interior'; interior: InteriorStart };
 }
 
 // Where saves go: Supabase when it is configured (.env.local, see .env.example), otherwise only the
@@ -100,7 +104,7 @@ const KEY_ = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
 export const cloudSaves = Boolean(URL_ && KEY_);
 const backend: SaveBackend = cloudSaves ? new SyncedSave(new LocalSave(), new SupabaseSave(URL_!, KEY_!)) : new LocalSave();
 
-export async function saveGame(): Promise<void> {
+export async function saveGame(where?: SaveData['where']): Promise<void> {
   const s = gameState;
   await backend.save({
     version: 1,
@@ -113,7 +117,17 @@ export async function saveGame(): Promise<void> {
     disksFound: [...s.disksFound],
     disksWatched: [...s.disksWatched],
     flags: { ...s.flags },
+    where,
   });
+}
+
+/** Starts the game from a save: at the checkpoint if it has one, otherwise in your room. */
+export function startFromSave(scene: Phaser.Scene, save: SaveData): void {
+  applySave(save);
+  const w = save.where;
+  if (w?.scene === 'Game') scene.scene.start(SCENE.Game, { spawnX: w.x, spawnY: w.y, facing: w.facing });
+  else if (w?.scene === 'Interior') scene.scene.start(SCENE.Interior, w.interior);
+  else scene.scene.start(SCENE.Interior, homeStart(scene));
 }
 
 export async function loadSave(): Promise<SaveData | null> {

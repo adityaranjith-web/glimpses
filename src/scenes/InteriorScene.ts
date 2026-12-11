@@ -6,7 +6,8 @@ import { Lighting } from '../systems/Lighting';
 import { buildMap, BuiltMap } from '../systems/MapVisuals';
 import { Particles } from '../systems/Particles';
 import type { InteriorStart } from '../systems/places';
-import { saveGame } from '../systems/SaveSystem';
+import { saveGame, SaveData } from '../systems/SaveSystem';
+import type { Pausable } from './PauseScene';
 import type { TileAnimator } from '../systems/TileAnimator';
 import { Prompt } from '../ui/Prompt';
 import { sfx } from '../systems/Sfx';
@@ -20,7 +21,7 @@ const title0 = (map: Phaser.Tilemaps.Tilemap, fallback: string) =>
 
 // A small separate map (src/maps/interiors/<id>.json) for one building. Your bed (sleep, saves the
 // game) is in Hostel Block 3; TVs play floppy disks you found at night.
-export class InteriorScene extends Phaser.Scene {
+export class InteriorScene extends Phaser.Scene implements Pausable {
   private player!: Player;
   private lighting!: Lighting;
   private particles!: Particles;
@@ -57,7 +58,11 @@ export class InteriorScene extends Phaser.Scene {
     let sx = start.x!, sy = start.y!;
     let facing: Facing;
     const bed = this.furniture.find((f) => f.name === 'bed');
-    if (this.info.spawn === 'bed' && bed) {
+    if (this.info.at) {
+      sx = this.info.at.x;
+      sy = this.info.at.y;
+      facing = this.info.at.facing;
+    } else if (this.info.spawn === 'bed' && bed) {
       sx = bed.x + 16;
       sy = bed.y + 10;
       facing = 'down';
@@ -76,6 +81,7 @@ export class InteriorScene extends Phaser.Scene {
     this.lighting = new Lighting(this, this.player.sprite, this.player.facing, lights, false);
     this.particles = new Particles(this, [], false);
     this.prompt = new Prompt(this);
+    this.input.keyboard!.on('keydown-ESC', () => this.openPause());
     // Indoors the map shows you at this building's door; nothing hunts you inside.
     this.campusMap = new CampusMap(this, () => ({ x: this.info.returnX, y: this.info.returnY, facing: this.player.facing }), () => [], title0(map, this.info.title));
     const kb = this.input.keyboard!;
@@ -92,6 +98,19 @@ export class InteriorScene extends Phaser.Scene {
       .setOrigin(0, 1)
       .setScrollFactor(0)
       .setDepth(DEPTH.dialogue);
+  }
+
+  /** Where you are, for a checkpoint save. */
+  checkpoint(): SaveData['where'] {
+    const p = this.player.sprite;
+    return { scene: 'Interior', interior: { ...this.info, spawn: undefined, at: { x: Math.round(p.x), y: Math.round(p.y), facing: this.player.facing } } };
+  }
+
+  private openPause(): void {
+    if (this.campusMap.open || this.leaving || this.scene.isActive(SCENE.Tape)) return;
+    this.scene.launch(SCENE.Pause, { from: this.scene.key });
+    this.scene.bringToTop(SCENE.Pause);
+    this.scene.pause();
   }
 
   private leave(): void {

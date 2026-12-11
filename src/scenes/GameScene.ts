@@ -14,7 +14,8 @@ import { CampusMap } from '../ui/CampusMap';
 import { Prompt } from '../ui/Prompt';
 import { Chaser } from '../entities/Chaser';
 import { CAMPUS_MAP, DEPTH, Facing, SCENE, TILE, propKey } from '../config';
-import { saveGame } from '../systems/SaveSystem';
+import { saveGame, SaveData } from '../systems/SaveSystem';
+import type { Pausable } from './PauseScene';
 import { ArrivalNight } from '../systems/ArrivalNight';
 import { sfx } from '../systems/Sfx';
 
@@ -31,7 +32,7 @@ const OUTWARD: Record<string, Facing> = { S: 'down', N: 'up', E: 'right', W: 'le
 const TALK_DISTANCE = 26; // px between centres
 
 // The campus: one big tilemap (src/maps/campus.json) with doors leading to interior scenes.
-export class GameScene extends Phaser.Scene {
+export class GameScene extends Phaser.Scene implements Pausable {
   private player!: Player;
   private lighting!: Lighting;
   private particles!: Particles;
@@ -120,6 +121,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.chaser = new Chaser(this, ground, this.player.sprite);
+    this.input.keyboard!.on('keydown-ESC', () => this.openPause());
     this.campusMap = new CampusMap(
       this,
       () => ({ x: this.player.sprite.x, y: this.player.sprite.y, facing: this.player.facing }),
@@ -154,6 +156,19 @@ export class GameScene extends Phaser.Scene {
     };
     this.cameras.main.fadeOut(150);
     this.cameras.main.once('camerafadeoutcomplete', () => this.scene.start(SCENE.Interior, data));
+  }
+
+  /** Where you are, for a checkpoint save. */
+  checkpoint(): SaveData['where'] {
+    const p = this.player.sprite;
+    return { scene: 'Game', x: Math.round(p.x), y: Math.round(p.y), facing: this.player.facing };
+  }
+
+  private openPause(): void {
+    if (this.campusMap.open || this.entering || this.scene.isActive(SCENE.Cutscene)) return;
+    this.scene.launch(SCENE.Pause, { from: this.scene.key });
+    this.scene.bringToTop(SCENE.Pause);
+    this.scene.pause();
   }
 
   private pickFloppy(disk: number, img: Phaser.GameObjects.Image): void {

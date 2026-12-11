@@ -10,6 +10,8 @@ export interface InteriorStart {
   returnY: number;
   returnFacing: Facing;
   spawn?: 'door' | 'bed';
+  /** Exact spot inside (loading a checkpoint). */
+  at?: { x: number; y: number; facing: Facing };
 }
 
 /** Data to start the Interior scene in your room, next to your bed. */
