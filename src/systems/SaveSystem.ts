@@ -1,3 +1,4 @@
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { CLOCK } from '../config';
 import { gameState, TaskState } from './GameState';
 
@@ -15,8 +16,8 @@ export interface SaveData {
   flags: Record<string, number | boolean | string>;
 }
 
-// Where saves go. Today: the browser (localStorage). Later: Supabase, by adding a backend with the
-// same two methods (e.g. a `saves` table keyed by user id) and switching `backend` below.
+// Where saves go: Supabase when it is configured (.env.local, see .env.example), otherwise only the
+// browser (localStorage). With Supabase, a local copy is kept too, so the game still saves offline.
 export interface SaveBackend {
   load(): Promise<SaveData | null>;
   save(data: SaveData): Promise<void>;
@@ -42,7 +43,62 @@ class LocalSave implements SaveBackend {
   }
 }
 
-const backend: SaveBackend = new LocalSave();
+// Supabase: one row per player in public.saves (supabase/migrations). Players sign in anonymously,
+// so there is no login screen; the session lives in this browser.
+class SupabaseSave implements SaveBackend {
+  private readonly client: SupabaseClient;
+  private userId: Promise<string | null> | null = null;
+
+  constructor(url: string, key: string) {
+    this.client = createClient(url, key);
+  }
+
+  private user(): Promise<string | null> {
+    this.userId ??= (async () => {
+      const { data } = await this.client.auth.getSession();
+      if (data.session) return data.session.user.id;
+      const { data: signIn, error } = await this.client.auth.signInAnonymously();
+      if (error) console.warn('Supabase sign-in failed, saving locally only:', error.message);
+      return signIn.user?.id ?? null;
+    })();
+    return this.userId;
+  }
+
+  async load(): Promise<SaveData | null> {
+    const id = await this.user();
+    if (!id) return null;
+    const { data, error } = await this.client.from('saves').select('data').eq('user_id', id).maybeSingle();
+    if (error) console.warn('Supabase load failed:', error.message);
+    const save = data?.data as SaveData | undefined;
+    return save?.version === 1 ? save : null;
+  }
+
+  async save(save: SaveData): Promise<void> {
+    const id = await this.user();
+    if (!id) return;
+    const { error } = await this.client.from('saves').upsert({ user_id: id, data: save, updated_at: save.savedAt });
+    if (error) console.warn('Supabase save failed:', error.message);
+  }
+}
+
+// Local always; cloud too when configured. Loading takes whichever copy is newer.
+class SyncedSave implements SaveBackend {
+  constructor(private readonly local: SaveBackend, private readonly cloud: SaveBackend) {}
+  async load(): Promise<SaveData | null> {
+    const [l, c] = await Promise.all([this.local.load(), this.cloud.load().catch(() => null)]);
+    if (!l || !c) return l ?? c;
+    return c.savedAt > l.savedAt ? c : l;
+  }
+  async save(data: SaveData): Promise<void> {
+    await this.local.save(data);
+    await this.cloud.save(data).catch((e) => console.warn('Supabase save failed:', e));
+  }
+}
+
+const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const KEY_ = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+export const cloudSaves = Boolean(URL_ && KEY_);
+const backend: SaveBackend = cloudSaves ? new SyncedSave(new LocalSave(), new SupabaseSave(URL_!, KEY_!)) : new LocalSave();
 
 export async function saveGame(): Promise<void> {
   const s = gameState;

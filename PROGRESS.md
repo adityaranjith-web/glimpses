@@ -78,7 +78,12 @@
 - No external assets yet; CREDITS.md will be created when the first one is added.
 
 ## Next
-- Supabase: auth + a saves table, then a SupabaseSave backend in SaveSystem.ts.
+- Supabase (code ready, project not created yet):
+  1. Create a project (e.g. "glimpses") in the Supabase dashboard.
+  2. Run `supabase/migrations/20261211000000_saves.sql` (SQL editor) - one row per player, row-level security.
+  3. Auth > Sign In / Providers: turn on "Allow anonymous sign-ins".
+  4. Copy `.env.example` to `.env.local`, fill in the URL and publishable key, restart `npm run dev`.
+  Then saves go to Supabase as well as the browser; loading takes the newer copy.
 - Night rules notice (the Caretaker's rules) and what breaking them does.
 - Integer-only (pixel-perfect) scaling instead of FIT.
 - Night danger: rules notice, entities, what happens if you break a rule.
