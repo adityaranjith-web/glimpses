@@ -73,10 +73,16 @@
   Sneha by the gate road -> the Karadi legend cutscene -> "Go to your room" -> sleep -> Day 2. Cutscene engine:
   `CutsceneScene` (pixel pictures + dialogue, Esc skips), script in `src/data/cutscenes.ts`. No chaser on the
   arrival night.
-- Campus map on **M** for players (`src/ui/CampusMap.ts`): zoomed view (3 px per tile, building names,
-  street lamps, doors) centred on you with your facing, or the whole-campus overview with zone names (Z).
+- Campus map on **M** for players (`src/ui/CampusMap.ts`): zoom with **+ / -** or the mouse wheel through
+  whole campus, 2x, 3x, 4x and 6x (Z jumps between whole campus and close-up). Zone names when far out,
+  building names and street lamps when close; centred on you with your facing.
   A ring shows the danger range (18 tiles); the night thing shows as a blinking diamond only inside it.
   Indoors it shows you at the building's door. Opening it stops you moving; the clock keeps running.
+- Cutscenes are now pseudo-3D and play by themselves like a film (E hurries a line, Esc skips):
+  perspective highway behind the bus, the bus aisle, the cab's windscreen with streetlights rushing past, the
+  gate in depth, a perspective washroom corridor for the legend. Generated sound (`src/systems/CutsceneAudio.ts`):
+  engine and road, night air and crickets, crackers and horns, fluorescent buzz, drips, footsteps, heartbeat,
+  a low drone, one sting (counts towards the 8 jump scares), and a voice blip per speaker.
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.

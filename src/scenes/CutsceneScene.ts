@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT as H, GAME_WIDTH as W, SCENE } from '../config';
 import { CUTSCENES, Shot, ShotArt } from '../data/cutscenes';
+import { CutsceneAudio } from '../systems/CutsceneAudio';
 
 // Palette (ART.md)
 const P = {
@@ -10,9 +11,12 @@ const P = {
   leaf: 0x445d46, moss: 0x5b6d4e, greenDark: 0x32453b, olive: 0x7a7b59,
 };
 const BOX_H = 44;
-// How far each picture is moved up so its subject sits above the dialogue box (only the sky is lost).
-const LIFT: Partial<Record<ShotArt, number>> = { busOutside: 26, busInside: 10, cabNight: 34, gateNight: 26, washroom: 24, choke: 26 };
-const CHARS_PER_SEC = 40;
+const STAGE = H - BOX_H - 4; // the picture area above the dialogue box (pictures are composed to read above it)
+const CHARS_PER_SEC = 38;
+const READ_MS_PER_CHAR = 45; // auto-advance: how long a finished line stays up
+const MIN_READ_MS = 1500;
+
+type Pt = { x: number; y: number };
 
 export interface CutsceneData {
   id: string;
@@ -20,13 +24,15 @@ export interface CutsceneData {
   next?: { scene: string; data?: object };
 }
 
-// Plays a cutscene from src/data/cutscenes.ts: full-screen pixel pictures drawn with rectangles, plus
-// a dialogue box. E / Space: next line. Esc: skip the whole cutscene. Emits 'cutscene-done' and stops.
+// Plays a cutscene from src/data/cutscenes.ts like a short film: pseudo-3D pixel pictures (perspective
+// roads, a perspective corridor, things moving in depth), generated sound, and dialogue that types
+// itself and moves on by itself. E / Space / Enter: hurry the current line. Esc: skip the cutscene.
 export class CutsceneScene extends Phaser.Scene {
   private shots: Shot[] = [];
   private shot = 0;
   private line = 0;
   private shown = 0;
+  private lineDoneAt = -1;
   private shotStart = 0;
   private g!: Phaser.GameObjects.Graphics;
   private card!: Phaser.GameObjects.Text;
@@ -35,6 +41,8 @@ export class CutsceneScene extends Phaser.Scene {
   private text!: Phaser.GameObjects.Text;
   private ending = false;
   private next?: CutsceneData['next'];
+  private audio!: CutsceneAudio;
+  private stung = false;
 
   constructor() {
     super(SCENE.Cutscene);
@@ -45,7 +53,9 @@ export class CutsceneScene extends Phaser.Scene {
     this.shot = 0;
     this.line = 0;
     this.shown = 0;
+    this.lineDoneAt = -1;
     this.ending = false;
+    this.stung = false;
     this.next = data.next;
   }
 
@@ -61,29 +71,34 @@ export class CutsceneScene extends Phaser.Scene {
     });
     this.box = this.add.container(0, 0, [bg, this.who, this.text]);
     this.add.text(W - 6, 4, 'Esc skip', { fontFamily: 'monospace', fontSize: '8px', color: '#5e5356' }).setOrigin(1, 0);
+    this.audio = new CutsceneAudio(this);
 
     const kb = this.input.keyboard!;
-    kb.on('keydown-E', () => this.advance());
-    kb.on('keydown-SPACE', () => this.advance());
-    kb.on('keydown-ENTER', () => this.advance());
+    kb.on('keydown-E', () => this.hurry());
+    kb.on('keydown-SPACE', () => this.hurry());
+    kb.on('keydown-ENTER', () => this.hurry());
     kb.on('keydown-ESC', () => this.finish());
     this.shotStart = this.time.now;
-    this.cameras.main.fadeIn(400);
+    this.cameras.main.fadeIn(500);
   }
 
   private get current(): Shot | undefined {
     return this.shots[this.shot];
   }
 
-  private advance(): void {
+  /** Finish typing the line, or go on to the next one straight away. */
+  private hurry(): void {
     const s = this.current;
-    if (!s?.lines?.length) return;
+    if (!s?.lines?.length) return this.nextShot();
     const full = s.lines[this.line].text.length;
-    if (this.shown < full) {
-      this.shown = full;
-      return;
-    }
-    if (this.line + 1 < s.lines.length) {
+    if (this.shown < full) this.shown = full;
+    else this.nextLine();
+  }
+
+  private nextLine(): void {
+    const s = this.current!;
+    this.lineDoneAt = -1;
+    if (s.lines && this.line + 1 < s.lines.length) {
       this.line++;
       this.shown = 0;
     } else this.nextShot();
@@ -94,13 +109,15 @@ export class CutsceneScene extends Phaser.Scene {
     this.shot++;
     this.line = 0;
     this.shown = 0;
+    this.lineDoneAt = -1;
     this.shotStart = this.time.now;
   }
 
   private finish(): void {
     if (this.ending) return;
     this.ending = true;
-    this.cameras.main.fadeOut(500);
+    this.audio.stop();
+    this.cameras.main.fadeOut(600);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.events.emit('cutscene-done');
       if (this.next) this.scene.start(this.next.scene, this.next.data);
@@ -112,64 +129,90 @@ export class CutsceneScene extends Phaser.Scene {
     const s = this.current;
     if (!s) return;
     const t = time - this.shotStart;
-    this.g.y = s.lines?.length ? -(LIFT[s.art] ?? 0) : 0;
+    this.audio.setBed(s.art);
+    this.audio.update(t, s.art);
     this.draw(s.art, t);
     this.card.setText(s.card ?? '');
     const line = s.lines?.[this.line];
     this.box.setVisible(!!line);
     if (line) {
+      const before = Math.floor(this.shown);
       this.shown = Math.min(line.text.length, this.shown + (delta / 1000) * CHARS_PER_SEC);
+      const now = Math.floor(this.shown);
+      if (now > before && now % 2 === 0 && line.text[now - 1] !== ' ') this.audio.blip(line.who);
       this.who.setText(line.who ?? '');
-      this.text.setText(line.text.slice(0, Math.floor(this.shown)));
+      this.text.setText(line.text.slice(0, now));
+      if (now >= line.text.length) {
+        if (this.lineDoneAt < 0) this.lineDoneAt = time;
+        if (time - this.lineDoneAt >= Math.max(MIN_READ_MS, line.text.length * READ_MS_PER_CHAR)) this.nextLine();
+      }
     } else if (t >= (s.ms ?? 2000)) this.nextShot();
   }
 
-  // ------------------------------------------------------------------ pictures
+  // ================================================================== drawing
   private draw(art: ShotArt, t: number): void {
     const g = this.g.clear();
     const r = (x: number, y: number, w: number, h: number, c: number, a = 1) => {
+      if (w <= 0 || h <= 0 || a <= 0) return;
       g.fillStyle(c, a);
-      g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
     };
-    const disc = (cx: number, cy: number, rad: number, c: number) => {
+    const disc = (cx: number, cy: number, rad: number, c: number, a = 1) => {
+      rad = Math.max(1, Math.round(rad));
       for (let y = -rad; y <= rad; y++) {
-        const half = Math.round(Math.sqrt(rad * rad - y * y));
-        r(cx - half, cy + y, half * 2, 1, c);
+        const half = Math.round(Math.sqrt(Math.max(0, rad * rad - y * y)));
+        r(cx - half, cy + y, half * 2, 1, c, a);
       }
     };
+    const quad = (pts: Pt[], c: number, a = 1) => {
+      if (a <= 0) return;
+      g.fillStyle(c, a);
+      g.fillPoints(pts.map((p) => new Phaser.Math.Vector2(Math.round(p.x), Math.round(p.y))), true);
+    };
     const line = (x0: number, y0: number, x1: number, y1: number, c: number, w = 2) => {
-      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      const n = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0));
       for (let i = 0; i <= n; i++) r(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, w, w, c);
     };
-    const person = (x: number, y: number, body: number, hair = P.plumDeep, skin = P.sand) => {
-      // 10x22 standing figure, feet at y
-      r(x + 2, y - 22, 6, 6, skin);
-      r(x + 2, y - 22, 6, 2, hair);
-      r(x, y - 16, 10, 9, body);
-      r(x + 1, y - 7, 3, 7, P.greyWarm);
-      r(x + 6, y - 7, 3, 7, P.greyWarm);
+    const hash = (n: number) => { const v = Math.sin(n * 12.9898) * 43758.5453; return v - Math.floor(v); };
+    const flick = (period: number, seed = 0) => hash(Math.floor(t / period) + seed * 101);
+    // A stepped vignette: three dark frames, so pictures feel lit from the middle.
+    const vignette = (strength = 0.22) => {
+      const a = strength * 0.5;
+      for (let k = 0; k < 3; k++) {
+        const m = 6 + k * 8;
+        r(0, 0, W, m, P.black, a); r(0, STAGE - m, W, m, P.black, a);
+        r(0, m, m, STAGE - 2 * m, P.black, a); r(W - m, m, m, STAGE - 2 * m, P.black, a);
+      }
     };
-    const flick = (period: number, seed = 0) => Math.sin(Math.floor(t / period) * 12.9898 + seed) * 43758.5453 % 1;
-    const tiles = (x0: number, y0: number, w: number, h: number, a: number, b: number, size = 12) => {
-      for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) r(x0 + x, y0 + y, size - 1, size - 1, ((x + y) / size) % 2 ? a : b);
+    // A person at some scale, feet at (x, y). Back view hides the face.
+    const person = (x: number, y: number, s: number, body: number, back = false, hair = P.plumDeep, skin = P.sand) => {
+      r(x - 3 * s, y - 22 * s, 6 * s, 6 * s, skin);
+      r(x - 3 * s, y - 22 * s, 6 * s, back ? 5 * s : 2 * s, hair);
+      r(x - 5 * s, y - 16 * s, 10 * s, 9 * s, body);
+      r(x - 5 * s, y - 16 * s, 2 * s, 9 * s, P.black, 0.25); // shade on one side
+      r(x - 4 * s, y - 7 * s, 3 * s, 7 * s, P.greyWarm);
+      r(x + 1 * s, y - 7 * s, 3 * s, 7 * s, P.greyWarm);
     };
     const teddy = (cx: number, cy: number, s: number, back: boolean) => {
-      // a sitting teddy bear, scale s (1 = about 20px tall)
-      disc(cx - 6 * s, cy - 13 * s, 3 * s, P.rust); // ears
+      disc(cx + 2 * s, cy + 12 * s, 9 * s, P.black, 0.35); // shadow on the floor
+      disc(cx - 6 * s, cy - 13 * s, 3 * s, P.rust);
       disc(cx + 6 * s, cy - 13 * s, 3 * s, P.rust);
-      disc(cx, cy + 3 * s, 8 * s, P.sand); // body
-      disc(cx, cy - 8 * s, 6 * s, P.sand); // head
-      disc(cx - 8 * s, cy + 1 * s, 3 * s, P.sand); // arms
-      disc(cx + 8 * s, cy + 1 * s, 3 * s, P.sand);
-      disc(cx - 5 * s, cy + 10 * s, 3 * s, P.terracotta); // feet
-      disc(cx + 5 * s, cy + 10 * s, 3 * s, P.terracotta);
+      disc(cx, cy + 3 * s, 8 * s, P.sand);
+      disc(cx + 2 * s, cy + 5 * s, 6 * s, P.terracotta, 0.45); // shaded side (light from the top left)
+      disc(cx, cy - 8 * s, 6 * s, P.sand);
+      disc(cx + 2 * s, cy - 6 * s, 4 * s, P.terracotta, 0.35);
+      disc(cx - 8 * s, cy + 1 * s, 3 * s, P.sand);
+      disc(cx + 8 * s, cy + 1 * s, 3 * s, P.terracotta);
+      disc(cx - 5 * s, cy + 10 * s, 3 * s, P.terracotta);
+      disc(cx + 5 * s, cy + 10 * s, 3 * s, P.rust);
       if (!back) {
-        disc(cx, cy - 6 * s, 2.5 * s, P.terracotta); // muzzle
+        disc(cx, cy - 6 * s, 2.5 * s, P.terracotta);
         r(cx - 1 * s, cy - 7 * s, 2 * s, 1.5 * s, P.black);
-        r(cx - 3.5 * s, cy - 10 * s, 1.5 * s, 1.5 * s, P.black); // button eyes
+        r(cx - 3.5 * s, cy - 10 * s, 1.5 * s, 1.5 * s, P.black);
         r(cx + 2 * s, cy - 10 * s, 1.5 * s, 1.5 * s, P.black);
+        r(cx - 3.5 * s, cy - 10 * s, 0.6 * s, 0.6 * s, P.pale); // glints in the button eyes
+        r(cx + 2 * s, cy - 10 * s, 0.6 * s, 0.6 * s, P.pale);
       } else {
-        // stitched marks all over the back
         const marks: [number, number][] = [[-5, -9], [3, -10], [-2, -1], [4, 2], [-6, 4], [1, 7], [5, -4]];
         for (const [mx, my] of marks) {
           r(cx + mx * s, cy + my * s, 3 * s, 0.6 * s + 1, P.maroon);
@@ -178,204 +221,353 @@ export class CutsceneScene extends Phaser.Scene {
       }
     };
 
+    // ---- a perspective road (bus and cab): scanlines from the horizon down, stripes rushing towards you
+    type RoadLook = { grass: [number, number]; road: [number, number]; rumble: [number, number]; lane: number };
+    const HY = 74, VX = 160, K = 40, BOTTOM = STAGE + 6;
+    const curveAt = (d: number) => 36 * Math.sin(t / 5200) * Math.pow(1 - d / (BOTTOM - HY), 2);
+    const road = (speed: number, half: number, look: RoadLook) => {
+      for (let y = HY + 1; y <= BOTTOM; y++) {
+        const d = y - HY, z = K / d + (t * speed) / 1000;
+        const band = Math.floor(z / 1.6) % 2;
+        const cx = VX + curveAt(d), hw = (half * d) / (BOTTOM - HY);
+        r(0, y, W, 1, look.grass[band]);
+        r(cx - hw, y, hw * 2, 1, look.road[band]);
+        r(cx - hw, y, hw * 0.1, 1, look.rumble[band]);
+        r(cx + hw * 0.9, y, hw * 0.1, 1, look.rumble[band]);
+        if (band === 0) r(cx - hw * 0.025, y, Math.max(1, hw * 0.05), 1, look.lane);
+      }
+    };
+    // Something beside the road at depth z (z cycles towards you). Returns where and how big.
+    const roadside = (phase: number, side: number, speed: number, half: number) => {
+      const range = 30;
+      const z = ((((phase - (t * speed) / 1000) % range) + range) % range) + 0.35;
+      const d = K / z;
+      const y = HY + d, s = d / (BOTTOM - HY);
+      const x = VX + curveAt(d) + side * half * s * 1.35;
+      return { x, y, s, z };
+    };
+    const skyBands = (cols: number[], to: number) => {
+      const h = to / cols.length;
+      cols.forEach((c, i) => r(0, i * h, W, h + 1, c));
+    };
+
+    // ---- a one-point perspective corridor (the washroom): slices from the near frame to the back wall
+    const NEAR = { x0: -40, y0: -20, x1: W + 40, y1: STAGE + 24 };
+    const FAR = { x0: 128, y0: 36, x1: 192, y1: 86 };
+    const slice = (f: number) => ({
+      x0: NEAR.x0 + (FAR.x0 - NEAR.x0) * f, y0: NEAR.y0 + (FAR.y0 - NEAR.y0) * f,
+      x1: NEAR.x1 + (FAR.x1 - NEAR.x1) * f, y1: NEAR.y1 + (FAR.y1 - NEAR.y1) * f,
+    });
+    const depth = (k: number, n: number) => 1 - 1 / (1 + (k / n) * 6); // slices bunch up towards the back
+    const corridor = (lightsOn: (i: number) => boolean, dim: number) => {
+      const n = 6;
+      r(0, 0, W, STAGE + 4, P.black);
+      for (let k = 0; k < n; k++) {
+        const a = slice(depth(k, n)), b = slice(depth(k + 1, n));
+        const floorQ = [{ x: a.x0, y: a.y1 }, { x: a.x1, y: a.y1 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
+        const leftQ = [{ x: a.x0, y: a.y0 }, { x: b.x0, y: b.y0 }, { x: b.x0, y: b.y1 }, { x: a.x0, y: a.y1 }];
+        const rightQ = [{ x: a.x1, y: a.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: a.x1, y: a.y1 }];
+        quad(floorQ, k % 2 ? P.grey : P.greyWarm);
+        quad([{ x: a.x0, y: a.y0 }, { x: a.x1, y: a.y0 }, { x: b.x1, y: b.y0 }, { x: b.x0, y: b.y0 }], P.plumDeep);
+        quad(leftQ, k % 2 ? P.sage : P.greyBlue);
+        quad(rightQ, k % 2 ? P.greyBlue : P.sage);
+        // a stall door on the left wall
+        const lerp = (p: number, q: number, f: number) => p + (q - p) * f;
+        quad([
+          { x: lerp(a.x0, b.x0, 0.15), y: lerp(a.y0, a.y1, 0.25) }, { x: lerp(a.x0, b.x0, 0.9), y: lerp(b.y0, b.y1, 0.25) },
+          { x: lerp(a.x0, b.x0, 0.9), y: lerp(b.y0, b.y1, 0.95) }, { x: lerp(a.x0, b.x0, 0.15), y: lerp(a.y0, a.y1, 0.95) },
+        ], P.plumDark);
+        // a mirror over a sink on the right wall
+        quad([
+          { x: lerp(a.x1, b.x1, 0.2), y: lerp(a.y0, a.y1, 0.3) }, { x: lerp(a.x1, b.x1, 0.85), y: lerp(b.y0, b.y1, 0.3) },
+          { x: lerp(a.x1, b.x1, 0.85), y: lerp(b.y0, b.y1, 0.5) }, { x: lerp(a.x1, b.x1, 0.2), y: lerp(a.y0, a.y1, 0.5) },
+        ], P.night);
+        // the tube light on the ceiling, and how much light reaches this slice
+        const on = lightsOn(k);
+        const cx = (a.x0 + a.x1) / 2, lw = (a.x1 - a.x0) * 0.12;
+        r(cx - lw, lerp(a.y0, b.y0, 0.5), lw * 2, Math.max(1, (b.y0 - a.y0) * 0.15), on ? P.pale : P.grey);
+        const dark = Math.min(0.85, dim + (k / n) * 0.35 + (on ? 0 : 0.35));
+        quad(floorQ, P.black, dark);
+        quad(leftQ, P.black, dark);
+        quad(rightQ, P.black, dark);
+      }
+      const f = slice(1);
+      r(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0, P.night);
+      r(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0, P.black, Math.min(0.9, dim + 0.4));
+    };
+    // where something standing on the corridor floor at depth f (0 near .. 1 back wall) appears
+    const onFloor = (f: number, side = 0) => {
+      const s = slice(f);
+      return { x: (s.x0 + s.x1) / 2 + side * (s.x1 - s.x0) * 0.25, y: s.y1, scale: ((s.x1 - s.x0) / (NEAR.x1 - NEAR.x0)) * 3.2 };
+    };
+
+    // ================================================================== the shots
     switch (art) {
       case 'black':
         r(0, 0, W, H, P.black);
         break;
 
+      // Chase camera behind the bus, on a highway at sunset.
       case 'busOutside': {
-        r(0, 0, W, 30, P.plumDeep); r(0, 30, W, 30, P.plum); r(0, 60, W, 18, P.rust); r(0, 78, W, 14, P.terracotta);
-        disc(250, 80, 11, P.sand);
+        skyBands([P.plumDeep, P.plumDark, P.plum, P.dusk, P.rust, P.terracotta], HY);
+        for (let k = 3; k >= 1; k--) disc(VX + 70, HY - 2, 8 + k * 6, P.terracotta, 0.15); // sun glow
+        disc(VX + 70, HY - 2, 9, P.sand);
         for (let x = 0; x < W; x += 2) {
-          const h = 12 + 7 * Math.sin((x + t * 0.008) / 28) + 4 * Math.sin((x + t * 0.008) / 9);
-          r(x, 92 - h, 2, h, P.plumDark);
+          const far = 10 + 6 * Math.sin((x + t * 0.004) / 23) + 3 * Math.sin((x + t * 0.004) / 7);
+          r(x, HY - far, 2, far, P.plumDark);
+          const near = 5 + 4 * Math.sin((x + t * 0.01) / 15);
+          r(x, HY - near, 2, near, P.plumDeep);
         }
-        r(0, 92, W, 44, P.greenDark);
-        for (let k = 0; k < 6; k++) {
-          const px = ((k * 80 - t * 0.09) % 480 + 480) % 480 - 80;
-          r(px, 70, 3, 60, P.greyWarm);
-          for (const [dx, dy] of [[-10, -2], [-6, -6], [0, -8], [6, -6], [10, -2]]) r(px + dx, 70 + dy, 8, 3, P.leaf);
+        road(9, 150, { grass: [P.greenDark, P.leaf], road: [P.greyWarm, P.grey], rumble: [P.rust, P.sand], lane: P.sand });
+        // palms on both sides, far to near
+        const items = [];
+        for (let i = 0; i < 10; i++) items.push(roadside(i * 3, i % 2 ? 1 : -1, 9, 150));
+        items.sort((a, b) => b.z - a.z);
+        for (const it of items) {
+          const s = it.s * 2.2, x = it.x, y = it.y;
+          r(x - 1.5 * s, y - 34 * s, 3 * s, 34 * s, P.greyWarm);
+          r(x, y - 34 * s, 1 * s, 34 * s, P.black, 0.3);
+          for (const [dx, dy, w] of [[-14, -2, 12], [-9, -7, 10], [-2, -9, 8], [5, -7, 10], [8, -2, 12]]) r(x + dx * s, y - 34 * s + dy * s, w * s, 3 * s, P.leaf);
+          r(x - 2 * s, y - 36 * s, 4 * s, 4 * s, P.moss);
         }
-        r(0, 136, W, 44, P.greyWarm);
-        for (let x = -40; x < W; x += 40) r(x + ((-t * 0.2) % 40 + 40) % 40, 156, 18, 2, P.sand);
-        const by = 104 + (Math.floor(t / 180) % 2);
-        r(90, by, 140, 36, P.teal); r(90, by, 140, 4, P.sea); r(90, by + 28, 140, 3, P.tealDeep);
-        for (let i = 0; i < 7; i++) r(98 + i * 18, by + 7, 14, 11, P.night);
-        r(98 + 2 * 18 + 4, by + 10, 6, 5, P.sand); r(98 + 2 * 18 + 4, by + 9, 6, 2, P.plumDeep); // Arun at the window
-        r(220, by + 8, 8, 20, P.tealDeep); // door
-        r(226, by + 22, 6, 4, P.terracotta); // headlight
-        for (const wx of [112, 200]) {
-          disc(wx, by + 37, 7, P.black);
-          const a = t * 0.02;
-          r(wx + Math.cos(a) * 4 - 1, by + 37 + Math.sin(a) * 4 - 1, 2, 2, P.grey);
-        }
+        // the bus, from behind, swaying a little
+        const bx = VX - 44 + Math.sin(t / 700) * 2, by = 58 + (Math.floor(t / 160) % 2);
+        disc(bx + 44, by + 68, 40, P.black, 0.35);
+        r(bx, by, 88, 66, P.teal);
+        r(bx, by, 6, 66, P.tealDeep); r(bx + 84, by, 4, 66, P.sea); // side shading
+        r(bx + 2, by - 4, 84, 4, P.sea); // roof edge
+        r(bx + 10, by + 6, 68, 24, P.night); // rear window
+        for (const sx of [16, 30, 50, 64]) r(bx + sx, by + 18, 8, 12, P.tealDeep); // seat backs
+        r(bx + 52, by + 12, 6, 6, P.sand); r(bx + 52, by + 11, 6, 3, P.plumDeep); // the back of Arun's head
+        r(bx + 12, by + 8, 20, 2, P.tealLight, 0.5); // reflection on the glass
+        r(bx + 6, by + 40, 76, 3, P.tealDeep);
+        r(bx + 34, by + 46, 20, 8, P.sand); r(bx + 36, by + 48, 16, 4, P.greyWarm); // number plate
+        for (const lx of [bx + 6, bx + 74]) { r(lx, by + 38, 8, 10, P.brick); r(lx + 2, by + 40, 4, 6, P.terracotta); disc(lx + 4, by + 43, 10, P.terracotta, 0.12); }
+        r(bx - 2, by + 58, 92, 6, P.black);
+        r(bx + 4, by + 64, 14, 4, P.black); r(bx + 70, by + 64, 14, 4, P.black); // tyres
+        for (let k = 0; k < 4; k++) { const p = (t / 600 + k / 4) % 1; disc(bx + 10 - p * 30, by + 62 - p * 10, 2 + p * 6, P.grey, 0.4 * (1 - p)); } // exhaust
+        vignette();
         break;
       }
 
+      // Inside the bus: an aisle in perspective, windows sliding past, Arun in front with his phone.
       case 'busInside': {
-        r(0, 0, W, H, P.plumDark);
-        r(40, 24, 240, 80, P.plumDeep);
-        // landscape through the window
-        r(44, 28, 232, 30, P.rust); r(44, 58, 232, 14, P.terracotta);
-        for (let x = 44; x < 276; x += 2) {
-          const h = 10 + 6 * Math.sin((x + t * 0.03) / 20);
-          r(x, 80 - h, 2, h, P.plumDark);
+        r(0, 0, W, STAGE + 4, P.plumDark);
+        const wx = 132, wy = 30, ww = 56, wh = 30;
+        quad([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: wx + ww + 8, y: wy - 6 }, { x: wx - 8, y: wy - 6 }], P.plumDeep); // ceiling
+        quad([{ x: 0, y: STAGE + 4 }, { x: W, y: STAGE + 4 }, { x: wx + ww + 8, y: wy + wh + 6 }, { x: wx - 8, y: wy + wh + 6 }], P.greyWarm); // floor
+        // the windscreen at the far end, with the road in it
+        r(wx, wy, ww, wh * 0.5, P.rust); r(wx, wy + wh * 0.5, ww, wh * 0.2, P.terracotta); r(wx, wy + wh * 0.7, ww, wh * 0.3, P.greenDark);
+        quad([{ x: wx + ww / 2 - 2, y: wy + wh * 0.7 }, { x: wx + ww / 2 + 2, y: wy + wh * 0.7 }, { x: wx + ww * 0.85, y: wy + wh }, { x: wx + ww * 0.15, y: wy + wh }], P.greyWarm);
+        r(wx - 2, wy - 2, ww + 4, 2, P.black); r(wx - 2, wy + wh, ww + 4, 2, P.black);
+        // seat rows and side windows getting smaller into the distance
+        for (let k = 5; k >= 0; k--) {
+          const f = 1 - 1 / (1 + k * 0.7), sc = 1 - f;
+          const lx = (wx - 8) * f, rx = W - (W - (wx + ww + 8)) * f;
+          const top = (wy - 6) * f + 8 * sc, sh = (STAGE - 8) * sc * 0.5 + 6;
+          r(lx - 2, top + 10 * sc, 6 * sc + 2, 14 * sc + 2, Math.floor(t / 300 + k) % 3 ? P.terracotta : P.leaf);
+          r(rx - 4 * sc - 2, top + 10 * sc, 6 * sc + 2, 14 * sc + 2, Math.floor(t / 300 + k + 1) % 3 ? P.terracotta : P.leaf);
+          r(lx + 6, top + 24 * sc, 46 * sc + 4, sh, P.teal); r(lx + 6, top + 24 * sc, 46 * sc + 4, 4 * sc + 1, P.sea);
+          r(rx - 52 * sc - 10, top + 24 * sc, 46 * sc + 4, sh, P.teal); r(rx - 52 * sc - 10, top + 24 * sc, 46 * sc + 4, 4 * sc + 1, P.sea);
         }
-        r(44, 80, 232, 20, P.greenDark);
-        for (let k = 0; k < 4; k++) {
-          const px = 44 + (((k * 70 - t * 0.25) % 280) + 280) % 280;
-          if (px < 270) { r(px, 60, 2, 30, P.greyWarm); r(px - 6, 58, 14, 3, P.leaf); }
-        }
-        r(40, 60, 240, 2, P.greyWarm); // window bar
-        // seats
-        for (let i = 0; i < 3; i++) { r(20 + i * 100, 110, 70, 50, P.teal); r(20 + i * 100, 110, 70, 6, P.sea); }
-        // Arun, side profile, looking out, phone in hand
-        r(150, 84, 16, 18, P.sand); r(150, 82, 18, 6, P.plumDeep); r(146, 102, 26, 30, P.rust);
-        const buzz = Math.floor(t / 300) % 2 && t < 2500 ? 1 : 0;
-        r(170 + buzz, 112, 8, 12, P.black); r(171 + buzz, 113, 6, 9, Math.floor(t / 500) % 2 ? P.pale : P.tealLight);
+        for (let k = 0; k < 4; k++) { const f = 1 - 1 / (1 + k * 0.8); r(VX - 10 * (1 - f) - 2, 4 + (wy - 10) * f, 20 * (1 - f) + 4, 2, P.sand); } // ceiling lights
+        // Arun in the foreground: shoulder and the back of his head, phone glowing in his hand
+        const buzz = t < 2500 && Math.floor(t / 300) % 2 ? 1 : 0;
+        r(18, 64, 70, 70, P.rust); r(18, 64, 70, 6, P.brick);
+        disc(52, 54, 18, P.plumDeep);
+        r(36, 58, 6, 10, P.sand); // ear
+        r(88 + buzz, 92, 12, 20, P.black); r(90 + buzz, 94, 8, 15, Math.floor(t / 500) % 2 ? P.pale : P.tealLight);
+        disc(94 + buzz, 102, 16, P.pale, 0.08); // the screen lights his hand
+        vignette(0.25);
         break;
       }
 
+      // The cab at night, from the passenger seat: streetlights rushing past, the driver on the right.
       case 'cabNight': {
-        r(0, 0, W, H, P.black); r(0, 0, W, 60, P.night);
-        for (let i = 0; i < 30; i++) r((i * 73) % W, (i * 37) % 55, 1, 1, P.pale, 0.6);
-        // skyline
-        for (let i = 0; i < 16; i++) {
-          const bx = (((i * 40 - t * 0.02) % 640) + 640) % 640 - 40, bh = 30 + ((i * 17) % 40);
-          r(bx, 110 - bh, 34, bh, P.plumDeep);
-          for (let wy = 110 - bh + 6; wy < 104; wy += 8) for (let wx = bx + 4; wx < bx + 30; wx += 8) if ((wx * 7 + wy * 3 + i) % 3 === 0) r(wx, wy, 3, 3, flick(400, wx) > 0.3 ? P.terracotta : P.rust);
+        skyBands([P.black, P.black, P.night, P.night, P.plumDeep], HY);
+        for (let i = 0; i < 40; i++) r(hash(i) * W, hash(i + 50) * (HY - 20), 1, 1, P.pale, 0.5 + hash(i + 9) * 0.5);
+        for (let k = 0; k < 3; k++) r(0, HY - 6 - k * 4, W, 4, P.terracotta, 0.06); // city glow on the horizon
+        for (let i = 0; i < 22; i++) {
+          const bx = hash(i + 3) * W, bh = 4 + hash(i + 7) * 14;
+          r(bx, HY - bh, 6 + hash(i) * 10, bh, P.plumDeep);
+          if (hash(i + 11) > 0.4) r(bx + 2, HY - bh + 2, 1, 1, flick(500, i) > 0.3 ? P.terracotta : P.rust);
         }
-        // a firework far away now and then
-        const fwT = t % 5000;
-        if (fwT < 900) for (let a = 0; a < 8; a++) r(240 + Math.cos(a) * fwT * 0.02, 30 + Math.sin(a) * fwT * 0.02, 2, 2, a % 2 ? P.terracotta : P.pale);
-        r(0, 110, W, 70, P.black);
-        for (let x = -60; x < W; x += 60) r(x + ((-t * 0.35) % 60 + 60) % 60, 150, 24, 2, P.grey);
-        // streetlights
-        for (let k = 0; k < 3; k++) {
-          const lx = (((k * 160 - t * 0.35) % 480) + 480) % 480 - 60;
-          r(lx, 60, 3, 70, P.greyWarm); r(lx, 60, 14, 3, P.greyWarm); r(lx + 10, 63, 6, 3, P.terracotta);
-          r(lx - 10, 120, 40, 14, P.terracotta, 0.12);
+        const fwT = t % 4600; // a firework over the city now and then
+        if (fwT < 1000) for (let a = 0; a < 10; a++) r(230 + Math.cos(a * 0.63) * fwT * 0.02, 24 + Math.sin(a * 0.63) * fwT * 0.02, 2, 2, a % 2 ? P.terracotta : P.pale, 1 - fwT / 1000);
+        road(16, 140, { grass: [P.black, P.night], road: [P.black, P.greyWarm], rumble: [P.greyWarm, P.grey], lane: P.sage });
+        const lights = [];
+        for (let i = 0; i < 8; i++) lights.push(roadside(i * 3.75, i % 2 ? 1 : -1, 16, 140));
+        lights.sort((a, b) => b.z - a.z);
+        let flash = 0;
+        for (const l of lights) {
+          const s = l.s * 2.4, right = l.x > VX;
+          disc(l.x - (right ? 1 : -1) * 20 * s, l.y, 22 * s, P.terracotta, 0.12); // pool of light on the road
+          r(l.x - 1 * s, l.y - 50 * s, 2 * s, 50 * s, P.greyWarm);
+          r(l.x - (right ? 12 : 0) * s, l.y - 50 * s, 12 * s, 2 * s, P.greyWarm);
+          r(l.x + (right ? -12 : 8) * s, l.y - 48 * s, 5 * s, 2 * s, P.sand);
+          if (l.z < 1.2) flash = Math.max(flash, 1.2 - l.z);
         }
-        // the cab
-        const cy = 128 + (Math.floor(t / 150) % 2);
-        r(100, cy - 12, 56, 13, P.sand); r(80, cy, 110, 18, P.sand); r(80, cy + 8, 110, 3, P.black);
-        for (let x = 82; x < 188; x += 6) r(x, cy + 8, 3, 3, P.sand);
-        r(106, cy - 9, 20, 9, P.night); r(130, cy - 9, 20, 9, P.night);
-        r(110, cy - 7, 6, 7, P.sand); r(110, cy - 8, 6, 2, P.plumDeep); // Arun in the back seat
-        r(186, cy + 2, 4, 4, P.terracotta); r(190, cy + 2, 40, 8, P.terracotta, 0.15); // headlight
-        for (const wx of [100, 170]) disc(wx, cy + 19, 6, P.greyWarm);
+        const oc = (t % 7000) / 7000; // an oncoming car: two headlights growing in the other lane
+        if (oc > 0.6) {
+          const z = 30 * (1 - (oc - 0.6) / 0.4) + 0.4, d = K / z, s = d / (BOTTOM - HY);
+          const x = VX + curveAt(d) - 140 * s * 0.45, y = HY + d;
+          for (const dx of [-6, 6]) { disc(x + dx * s * 2, y - 4 * s, 2 * s + 1, P.sand); disc(x + dx * s * 2, y - 4 * s, 6 * s + 2, P.sand, 0.15); }
+        }
+        // the cab: windscreen frame, rear-view mirror with a swinging charm, dashboard, the driver on the right
+        quad([{ x: 0, y: 0 }, { x: 36, y: 0 }, { x: 0, y: 90 }], P.black);
+        quad([{ x: W, y: 0 }, { x: W - 36, y: 0 }, { x: W, y: 90 }], P.black);
+        r(0, 0, W, 10, P.black);
+        r(0, STAGE - 18, W, 30, P.plumDeep); r(0, STAGE - 18, W, 2, P.greyWarm);
+        r(200, STAGE - 14, 16, 6, P.sea, 0.8); // meter glow
+        r(VX - 22, 12, 44, 10, P.black); r(VX - 20, 13, 40, 7, P.night);
+        const swing = Math.sin(t / 420) * 5;
+        line(VX, 22, VX + swing, 34, P.greyWarm, 1);
+        disc(VX + swing, 37, 3, P.terracotta); r(VX + swing - 1, 34, 2, 2, P.sand);
+        disc(262, 66, 13, P.black); r(240, 76, 50, 60, P.black);
+        if (flash > 0) { r(250, 58, 3, 18, P.sand, Math.min(0.6, flash)); r(244, 80, 3, 40, P.sand, Math.min(0.4, flash)); } // streetlight sweeps over him
+        r(214, STAGE - 34, 40, 6, P.black); // steering wheel
+        vignette(0.2);
         break;
       }
 
+      // The Main Gate: you watch Arun walk away from you, towards the lit gate house.
       case 'gateNight': {
-        r(0, 0, W, H, P.night); r(0, 120, W, 60, P.greenDark); r(0, 128, W, 26, P.greyWarm);
-        // gate house
-        r(210, 70, 70, 58, P.plumDeep); r(206, 64, 78, 8, P.rust);
-        r(222, 84, 22, 16, flick(700) > -0.6 ? P.terracotta : P.rust);
-        person(228, 104, P.grey, P.plumDeep); // guard behind the window
-        r(222, 100, 22, 4, P.greyWarm); // counter
-        // pillars and the barrier
-        for (const px of [180, 296]) { r(px, 84, 12, 48, P.greyWarm); r(px - 2, 80, 16, 4, P.grey); }
-        for (let i = 0; i < 7; i++) r(192 + i * 14, 112, 14, 4, i % 2 ? P.rust : P.sand);
-        // diyas on the pillars (Diwali)
-        for (const px of [184, 300]) {
-          r(px, 76, 6, 3, P.rust);
-          r(px + 2, 72 - (flick(110, px) > 0 ? 1 : 0), 2, 4, P.terracotta);
-          r(px - 10, 66, 26, 16, P.terracotta, 0.12);
+        skyBands([P.black, P.night, P.night], 70);
+        for (let i = 0; i < 30; i++) r(hash(i + 3) * W, hash(i + 31) * 50, 1, 1, P.pale, 0.4 + hash(i) * 0.6);
+        const fwT = (t + 1500) % 5200;
+        if (fwT < 900) for (let a = 0; a < 8; a++) r(60 + Math.cos(a * 0.8) * fwT * 0.025, 20 + Math.sin(a * 0.8) * fwT * 0.025, 2, 2, a % 2 ? P.rust : P.sand, 1 - fwT / 900);
+        r(0, 70, W, STAGE - 66, P.greenDark);
+        quad([{ x: VX - 18, y: 70 }, { x: VX + 18, y: 70 }, { x: W + 60, y: STAGE + 4 }, { x: -60, y: STAGE + 4 }], P.greyWarm);
+        for (let k = 0; k < 8; k++) { const y = 72 + Math.pow(k / 8, 2) * (STAGE - 70); const w = 2 + (k / 8) * 6; r(VX - w / 2, y, w, 1 + k / 3, P.sand); }
+        // hedges and trees at three depths on both sides
+        for (const [f, sz] of [[0.2, 0.4], [0.5, 0.7], [0.9, 1.2]] as const) {
+          const y = 70 + f * (STAGE - 70);
+          for (const side of [-1, 1]) {
+            const x = VX + side * (40 + f * 170);
+            disc(x, y - 22 * sz, 18 * sz, P.greenDark); disc(x - 6 * sz, y - 30 * sz, 12 * sz, P.leaf); r(x - 2 * sz, y - 10 * sz, 4 * sz, 12 * sz, P.plumDeep);
+          }
         }
-        // Arun walks in with his bag
-        const ax = Math.min(150, -20 + t * 0.05);
-        person(ax, 150, P.rust);
-        r(ax + 9, 136, 6, 8, P.teal);
+        // the gate: pillars, barrier, the gate house with a lit window and the guard
+        const gy = 78, gx = VX;
+        r(gx - 46, gy - 30, 8, 32, P.greyWarm); r(gx + 38, gy - 30, 8, 32, P.greyWarm);
+        r(gx - 48, gy - 33, 12, 3, P.grey); r(gx + 36, gy - 33, 12, 3, P.grey);
+        for (let i = 0; i < 9; i++) r(gx - 38 + i * 9, gy - 12, 9, 3, i % 2 ? P.rust : P.sand);
+        r(gx + 52, gy - 36, 44, 38, P.plumDeep); r(gx + 50, gy - 40, 48, 5, P.rust);
+        const lit = flick(700) > 0.1;
+        r(gx + 60, gy - 28, 18, 12, lit ? P.terracotta : P.rust);
+        r(gx + 66, gy - 26, 6, 9, P.black);
+        disc(gx + 69, gy - 2, 26, P.terracotta, lit ? 0.12 : 0.06);
+        for (const px of [gx - 42, gx + 42]) { r(px - 3, gy - 37, 6, 3, P.rust); r(px - 1, gy - 41 - (flick(110, px) > 0.5 ? 1 : 0), 2, 4, P.terracotta); disc(px, gy - 38, 9, P.terracotta, 0.15); }
+        // Arun walking away from us, getting smaller, bag on his shoulder
+        const p = Math.min(1, t / 7000);
+        const ay = STAGE - 4 - p * (STAGE - 4 - (gy + 4)), as = 2.6 - p * 2.1;
+        person(VX + Math.sin(t / 180) * 0.5, ay, as, P.rust, true);
+        r(VX + 4 * as, ay - 15 * as, 4 * as, 7 * as, P.teal);
+        vignette();
         break;
       }
 
+      // The common washroom in the old block: a perspective row of stalls, tube lights flickering.
       case 'washroom': {
-        const on = flick(140) > -0.7;
-        tiles(0, 0, W, 120, P.sage, P.greyBlue, 12);
-        tiles(0, 120, W, 60, P.grey, P.greyWarm, 16);
-        if (!on) r(0, 0, W, H, P.black, 0.55);
-        r(120, 4, 80, 4, on ? P.pale : P.grey); // tube light
-        for (let i = 0; i < 3; i++) { r(20 + i * 50, 40, 44, 82, P.plumDeep); r(56 + i * 50, 80, 3, 3, P.sand); }
-        r(240, 70, 44, 10, P.pale); r(258, 62, 4, 8, P.grey); // sink
-        teddy(230, 152, 0.9, false);
-        // the worker walks in
-        const wx = Math.min(190, -20 + t * 0.06);
-        person(wx, 160, P.sea, P.plumDeep);
-        r(wx - 6, 150, 4, 12, P.greyWarm); // mop
+        corridor((k) => !(k === 3 && flick(160, 3) > 0.6) && !(k === 1 && flick(90, 1) > 0.85), 0.1);
+        const td = onFloor(0.88, 0.1);
+        teddy(td.x, td.y - 3 * td.scale, td.scale * 0.5, false);
+        const f = Math.min(0.75, 0.05 + t / 9000);
+        const w = onFloor(f, -0.1);
+        person(w.x, w.y, w.scale, P.sea, true);
+        r(w.x - 8 * w.scale, w.y - 14 * w.scale, 1.5 * w.scale, 16 * w.scale, P.greyWarm); // the mop
+        vignette(0.3);
         break;
       }
 
       case 'teddy':
       case 'teddyBack': {
-        tiles(0, 0, W, H, P.grey, P.greyWarm, 20);
-        r(0, 0, W, H, P.black, 0.25);
-        const turn = art === 'teddyBack';
-        teddy(160, 86, 4, turn);
-        // the worker's hands holding it
-        r(98, 92, 22, 14, P.sand); r(200, 92, 22, 14, P.sand);
-        r(86, 98, 16, 40, P.sea); r(218, 98, 16, 40, P.sea);
+        // close up: wet floor tiles in perspective, a cone of light from above
+        r(0, 0, W, STAGE + 4, P.black);
+        for (let k = 0; k < 10; k++) r(0, 30 + Math.pow(k / 10, 1.6) * (STAGE - 26), W, 1, P.greyWarm);
+        for (let i = -8; i <= 8; i++) line(VX + i * 8, 30, VX + i * 46, STAGE + 4, P.greyWarm, 1);
+        for (let k = 3; k >= 1; k--) disc(VX, 70, 30 + k * 16, P.pale, 0.05);
+        const wob = Math.sin(t / 600) * 2;
+        teddy(VX + wob, 74, 3.4, art === 'teddyBack');
+        r(98 + wob, 80, 22, 14, P.sand); r(98 + wob, 80, 22, 3, P.terracotta); // the worker's hands
+        r(200 + wob, 80, 22, 14, P.sand); r(200 + wob, 80, 22, 3, P.terracotta);
+        quad([{ x: 60, y: STAGE + 4 }, { x: 100 + wob, y: 90 }, { x: 118 + wob, y: 92 }, { x: 96, y: STAGE + 4 }], P.sea);
+        quad([{ x: 260, y: STAGE + 4 }, { x: 220 + wob, y: 90 }, { x: 202 + wob, y: 92 }, { x: 224, y: STAGE + 4 }], P.sea);
+        const dp = (t % 1400) / 1400; // a drip falling from the bear
+        r(VX + 6 + wob, 104 + dp * 30, 1, 2, P.pale, 1 - dp);
+        vignette(0.3);
         break;
       }
 
       case 'sigil': {
-        r(0, 0, W, H, P.black);
-        disc(160, 84, 62, P.sand);
-        // other marks, faint
-        for (const [mx, my] of [[115, 50], [200, 60], [120, 120], [205, 118], [160, 140]]) {
+        r(0, 0, W, STAGE + 4, P.black);
+        disc(VX, 66, 60, P.sand);
+        disc(VX + 10, 74, 52, P.terracotta, 0.25);
+        for (let i = 0; i < 60; i++) r(VX - 55 + hash(i) * 110, 12 + hash(i + 3) * 110, 1, 2, P.terracotta, 0.6); // fur
+        for (const [mx, my] of [[112, 30], [196, 38], [118, 100], [200, 96], [158, 112]]) {
           r(mx, my, 10, 2, P.maroon); r(mx + 4, my - 4, 2, 10, P.maroon);
         }
-        // THE sigil: an X, and from its centre a line up that curls to the right, like a fishing rod
-        const pulse = Math.floor(t / 300) % 2 ? P.pale : P.tealLight;
-        const c = t > 600 ? pulse : P.maroon;
-        line(136, 64, 176, 104, c, 3);
-        line(176, 64, 136, 104, c, 3);
-        line(156, 84, 158, 40, c, 3);
-        line(158, 40, 170, 34, c, 3);
-        line(170, 34, 178, 40, c, 3);
-        line(178, 40, 178, 48, c, 3);
+        // THE sigil: an X, and from its centre a line up that curls to the right, like a fishing rod.
+        // It glows more the longer you look at it.
+        const glow = Math.min(1, t / 2500);
+        for (let k = 3; k >= 1; k--) disc(VX, 62, 20 + k * 10, P.pale, 0.05 * glow);
+        const c = glow > 0.5 && Math.floor(t / 280) % 2 ? P.pale : glow > 0.2 ? P.tealLight : P.maroon;
+        line(136, 46, 176, 86, c, 3);
+        line(176, 46, 136, 86, c, 3);
+        line(156, 66, 158, 22, c, 3);
+        line(158, 22, 170, 16, c, 3);
+        line(170, 16, 178, 22, c, 3);
+        line(178, 22, 178, 30, c, 3);
+        vignette(0.3);
         break;
       }
 
       case 'choke': {
-        const on = flick(80) > -0.2;
-        tiles(0, 0, W, 120, P.sage, P.greyBlue, 12);
-        tiles(0, 120, W, 60, P.grey, P.greyWarm, 16);
-        r(0, 0, W, H, P.black, on ? 0.2 : 0.6);
-        if (Math.floor(t / 700) % 2) r(0, 0, W, H, P.brick, 0.18);
-        const x = 150, phase = t < 1600 ? 0 : t < 3200 ? 1 : 2;
+        const hard = flick(70) > 0.45;
+        corridor((k) => (k === 2 ? hard : flick(120, k) > 0.3), 0.25);
+        if (Math.floor(t / 650) % 2) r(0, 0, W, STAGE + 4, P.brick, 0.16);
+        const m = onFloor(0.35);
+        const s = m.scale, x = m.x, y = m.y, phase = t < 1700 ? 0 : t < 3400 ? 1 : 2;
         if (phase === 0) {
-          person(x, 150, P.sea);
-          r(x - 2, 130, 4, 6, P.sand); r(x + 8, 130, 4, 6, P.sand); // hands at the throat
-          r(x + 2 + (Math.floor(t / 90) % 2), 128, 6, 6, P.sand);
+          person(x + (Math.floor(t / 80) % 2), y, s, P.sea);
+          r(x - 6 * s, y - 17 * s, 3 * s, 4 * s, P.sand); r(x + 3 * s, y - 17 * s, 3 * s, 4 * s, P.sand); // hands at the throat
         } else if (phase === 1) {
-          r(x + 2, 128, 6, 6, P.sand); r(x, 134, 10, 8, P.sea); r(x - 2, 142, 14, 6, P.greyWarm);
-          r(x + 1, 132, 8, 2, P.sand);
+          r(x - 3 * s, y - 15 * s, 6 * s, 6 * s, P.sand);
+          r(x - 5 * s, y - 10 * s, 10 * s, 7 * s, P.sea);
+          r(x - 6 * s, y - 3 * s, 12 * s, 3 * s, P.greyWarm);
+          r(x - 3 * s, y - 11 * s, 6 * s, 2 * s, P.sand);
         } else {
-          r(x - 10, 144, 6, 6, P.sand); r(x - 4, 144, 20, 7, P.sea); r(x + 16, 145, 14, 5, P.greyWarm);
-          r(x - 12, 150, 4, 2, P.sand);
+          r(x - 12 * s, y - 5 * s, 6 * s, 5 * s, P.sand); r(x - 6 * s, y - 6 * s, 16 * s, 6 * s, P.sea); r(x + 10 * s, y - 5 * s, 10 * s, 4 * s, P.greyWarm);
+          r(x - 14 * s, y - 1 * s, 4 * s, 2 * s, P.sand);
         }
-        teddy(214, 150, 0.9, true);
+        const td = onFloor(0.45, 0.6);
+        teddy(td.x, td.y - 3 * td.scale, td.scale * 0.45, true);
+        vignette(0.35);
         break;
       }
 
+      // The lights go out one by one from the far end, and something walks towards you.
       case 'bearhead': {
-        r(0, 0, W, H, P.black);
-        r(110, 20, 100, 160, P.night); // a dark doorway
-        const near = Math.min(1, t / 6000);
-        const s = 1 + near * 0.8, cx = 160, fy = 150 + near * 20;
-        // a man's body, a bear's head
-        r(cx - 12 * s, fy - 50 * s, 24 * s, 34 * s, P.black);
-        r(cx - 12 * s, fy - 50 * s, 2 * s, 34 * s, P.night); // a little edge light
-        r(cx - 10 * s, fy - 16 * s, 8 * s, 16 * s, P.black); r(cx + 2 * s, fy - 16 * s, 8 * s, 16 * s, P.black);
-        disc(cx - 10 * s, fy - 72 * s, 4 * s, P.plumDeep); disc(cx + 10 * s, fy - 72 * s, 4 * s, P.plumDeep);
-        disc(cx, fy - 62 * s, 12 * s, P.plumDeep);
-        disc(cx, fy - 58 * s, 4 * s, P.maroon);
-        r(cx - 1 * s, fy - 52 * s, 2 * s, 6 * s, P.maroon); // a split seam down to the neck
-        r(cx - 8 * s, fy - 51 * s, 16 * s, 1 * s + 1, P.maroon); // stitches where the head meets the neck
+        const out = Math.floor(t / 1400);
+        corridor((k) => 5 - k > out && flick(110, k) > 0.15, 0.35);
+        const f = Math.max(0.3, 0.9 - t / 9000); // stops close enough to fill the doorway, head still in view
+        const m = onFloor(f);
+        const s = m.scale * 1.25, cx = m.x, fy = m.y;
+        if (!this.stung && f <= 0.31) { this.stung = true; this.audio.sting(); }
+        r(cx - 6 * s, fy - 34 * s, 12 * s, 18 * s, P.black);
+        r(cx - 6 * s, fy - 34 * s, 1 * s + 1, 18 * s, P.night);
+        r(cx - 5 * s, fy - 16 * s, 4 * s, 16 * s, P.black); r(cx + 1 * s, fy - 16 * s, 4 * s, 16 * s, P.black);
+        r(cx - 9 * s, fy - 32 * s, 3 * s, 14 * s, P.black); r(cx + 6 * s, fy - 32 * s, 3 * s, 14 * s, P.black); // arms hanging
+        disc(cx - 5 * s, fy - 45 * s, 2 * s, P.plumDeep); disc(cx + 5 * s, fy - 45 * s, 2 * s, P.plumDeep);
+        disc(cx, fy - 40 * s, 6 * s, P.plumDeep);
+        disc(cx, fy - 37 * s, 2 * s, P.maroon);
+        r(cx - 0.5 * s, fy - 35 * s, 1 * s + 1, 3 * s, P.maroon); // split seam
+        r(cx - 5 * s, fy - 34.5 * s, 10 * s, 1, P.maroon); // stitches at the neck
         if (!(Math.floor(t / 1900) % 5 === 0 && t % 1900 < 140)) {
-          r(cx - 6 * s, fy - 66 * s, 2 * s, 2 * s, P.pale); r(cx + 4 * s, fy - 66 * s, 2 * s, 2 * s, P.pale);
+          r(cx - 3 * s, fy - 42 * s, 1 * s + 1, 1 * s + 1, P.pale); r(cx + 2 * s, fy - 42 * s, 1 * s + 1, 1 * s + 1, P.pale);
+          disc(cx - 2.5 * s, fy - 41.5 * s, 2 * s, P.pale, 0.12); disc(cx + 2.5 * s, fy - 41.5 * s, 2 * s, P.pale, 0.12);
         }
+        vignette(0.4);
         break;
       }
     }
