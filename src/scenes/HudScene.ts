@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { CLOCK, DEBUG, GAME_HEIGHT, GAME_WIDTH, SCENE } from '../config';
 import { AmbientAudio } from '../systems/AmbientAudio';
 import { gameState } from '../systems/GameState';
+import { music } from '../systems/Music';
+import { sfx } from '../systems/Sfx';
 import { homeStart } from '../systems/places';
 import { saveGame } from '../systems/SaveSystem';
 
@@ -33,6 +35,7 @@ export class HudScene extends Phaser.Scene {
   private fadeText!: Phaser.GameObjects.Text;
   private ambient: AmbientAudio | null = null;
   private nextFirework = 0;
+  private nextBeat = 0;
 
   constructor() {
     super(SCENE.Hud);
@@ -90,6 +93,26 @@ export class HudScene extends Phaser.Scene {
     this.ambient?.setIndoors(gameState.indoors);
     this.ambient?.setDread(gameState.dread);
     this.fireworks(time);
+    this.pickMusic();
+    this.heartbeat(time);
+  }
+
+  // Your heartbeat: starts when something is near, faster and louder the closer it gets.
+  private heartbeat(time: number): void {
+    const d = gameState.dread;
+    if (d < 0.2 || gameState.paused || time < this.nextBeat) return;
+    this.nextBeat = time + 1100 - d * 600;
+    sfx.heartbeat(0.5 + d * 0.7);
+  }
+
+  // Day and night sound like opposites: light music by day, a party fading out at dusk, the horror
+  // ambience at night (under the wind and the dread pulse), and the fear track while you're hunted.
+  private pickMusic(): void {
+    if (gameState.musicOverride) return;
+    if (gameState.chasing) music.play('chase_fear', 900);
+    else if (gameState.isNight) music.play('night_ambience');
+    else if (gameState.darkness > 0.15) music.play('dusk_party');
+    else music.play('day_campus');
   }
 
   private drawHearts(): void {

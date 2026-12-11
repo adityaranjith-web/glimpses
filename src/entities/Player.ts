@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { DEPTH, Facing, PLAYER_SPEED } from '../config';
 import { PLAYER_SHEET } from '../data/residents';
 import { gameState } from '../systems/GameState';
+import { sfx } from '../systems/Sfx';
 import { ensureAnims, playPose, sheetKey } from './anims';
 
 // The player: a 16x16 animated sprite. Moves in 4 directions only (no diagonals).
@@ -9,6 +10,7 @@ export class Player {
   readonly sprite: Phaser.GameObjects.Sprite;
   facing: Facing;
   private readonly body: Phaser.Physics.Arcade.Body;
+  private nextStep = 0;
   private readonly cursors: Phaser.Types.Input.Keyboard.CursorKeys;
   private readonly wasd: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
 
@@ -45,6 +47,12 @@ export class Player {
       }
     }
     this.body.setVelocity(vx, vy);
+    // 8-bit footsteps
+    const now = this.sprite.scene.time.now;
+    if ((vx || vy) && now >= this.nextStep) {
+      this.nextStep = now + 290;
+      sfx.step(gameState.indoors);
+    }
     this.refresh(vx !== 0 || vy !== 0);
   }
 

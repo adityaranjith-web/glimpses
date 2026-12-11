@@ -16,6 +16,7 @@ import { Chaser } from '../entities/Chaser';
 import { CAMPUS_MAP, DEPTH, Facing, SCENE, TILE, propKey } from '../config';
 import { saveGame } from '../systems/SaveSystem';
 import { ArrivalNight } from '../systems/ArrivalNight';
+import { sfx } from '../systems/Sfx';
 
 interface SpawnData {
   spawnX?: number;
@@ -143,6 +144,7 @@ export class GameScene extends Phaser.Scene {
   private enter(door: Phaser.Types.Tilemaps.TiledObject): void {
     if (this.entering || this.dialogue.isOpen) return;
     this.entering = true;
+    sfx.door();
     const data = {
       id: String(prop(door, 'interior')),
       title: String(prop(door, 'title')),
@@ -157,6 +159,7 @@ export class GameScene extends Phaser.Scene {
   private pickFloppy(disk: number, img: Phaser.GameObjects.Image): void {
     if (!img.visible || gameState.disksFound.includes(disk)) return;
     gameState.disksFound.push(disk);
+    sfx.pickup();
     img.destroy();
     this.floppies = this.floppies.filter((f) => f.img !== img);
     gameState.banner('You found a floppy disk.\nFind a TV or monitor to play it.', 3500);

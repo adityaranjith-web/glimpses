@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { sfx } from '../systems/Sfx';
+
+// Voice blip pitch per speaker (anyone else gets a mid pitch; cats and dogs squeak).
+const PITCH: Record<string, number> = { Arun: 220, Sneha: 380, Amma: 330, Guard: 130, Driver: 150 };
 
 const CHARS_PER_SEC = 45;
 
@@ -47,7 +51,13 @@ export class DialogueBox {
     if (!this.isOpen) return;
     const full = this.pages[this.page].length;
     if (this.shown < full) {
+      const before = Math.floor(this.shown);
       this.shown = Math.min(full, this.shown + (deltaMs / 1000) * CHARS_PER_SEC);
+      const now = Math.floor(this.shown);
+      if (now > before && now % 2 === 0 && this.pages[this.page][now - 1] !== ' ') {
+        const who = this.nameText.text;
+        sfx.blip(PITCH[who] ?? (who.includes('(cat)') ? 700 : who.includes('(dog)') ? 300 : 260));
+      }
       this.render();
     }
     this.hint.setAlpha(this.shown >= full && Math.floor(performance.now() / 400) % 2 ? 0.3 : 1);

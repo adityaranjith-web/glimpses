@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { ART_TILES, CAMPUS_MAP, GAME_HEIGHT, GAME_WIDTH, SCENE, TILESET_IMAGE, interiorKey, particleKey, propKey } from '../config';
+import { music } from '../systems/Music';
+import { sfx } from '../systems/Sfx';
 import tilesetUrl from '../maps/tileset.png';
 import campusUrl from '../maps/campus.json?url';
 import artTilesUrl from '../../assets/placeholder/tiles/campus_tiles.png';
@@ -15,7 +17,9 @@ const sheetUrls = {
   ...import.meta.glob<string>('../../assets/placeholder/animals/*.png', { query: '?url', import: 'default', eager: true }),
   ...import.meta.glob<string>('../../assets/placeholder/entities/*.png', { query: '?url', import: 'default', eager: true }),
 };
-const baseName = (path: string) => path.split('/').pop()!.replace(/\.(json|png)$/, '');
+// Music: assets/audio/music/<name>.mp3 -> key music-<name> (see src/systems/Music.ts)
+const musicUrls = import.meta.glob<string>('../../assets/audio/music/*.mp3', { query: '?url', import: 'default', eager: true });
+const baseName = (path: string) => path.split('/').pop()!.replace(/\.(json|png|mp3)$/, '');
 
 // Loads assets, then starts the title.
 export class BootScene extends Phaser.Scene {
@@ -33,6 +37,7 @@ export class BootScene extends Phaser.Scene {
     this.load.tilemapTiledJSON(CAMPUS_MAP, campusUrl);
     for (const [path, url] of Object.entries(interiorUrls)) this.load.tilemapTiledJSON(interiorKey(baseName(path)), url);
     for (const [path, url] of Object.entries(propUrls)) this.load.image(propKey(baseName(path)), url);
+    for (const [path, url] of Object.entries(musicUrls)) this.load.audio(`music-${baseName(path).replace('.mp3', '')}`, url);
     for (const [path, url] of Object.entries(sheetUrls)) this.load.spritesheet(`sheet-${baseName(path)}`, url, { frameWidth: 16, frameHeight: 16 });
     for (const [path, url] of Object.entries(particleUrls)) {
       const name = baseName(path);
@@ -42,6 +47,8 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
+    music.init(this.game);
+    sfx.init(this.game);
     this.scene.start(SCENE.Title);
   }
 }

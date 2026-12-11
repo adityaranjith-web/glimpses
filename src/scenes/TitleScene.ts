@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH, GAME_HEIGHT, SCENE } from '../config';
 import { gameState } from '../systems/GameState';
+import { music } from '../systems/Music';
 import { homeStart } from '../systems/places';
 import { applySave, loadSave } from '../systems/SaveSystem';
 
@@ -15,6 +16,7 @@ export class TitleScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 24, 'GLIMpses', { fontFamily: 'monospace', fontSize: '32px', color: '#83b3b0' })
       .setOrigin(0.5);
 
+    music.play('retro_journey');
     const save = await loadSave();
     const lines = save ? `Enter  Continue (Day ${save.day})\nN  New game` : 'Press Enter';
     const prompt = this.add

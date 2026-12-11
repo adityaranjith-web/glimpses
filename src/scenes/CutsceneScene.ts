@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT as H, GAME_WIDTH as W, SCENE } from '../config';
 import { CUTSCENES, Shot, ShotArt } from '../data/cutscenes';
 import { CutsceneAudio } from '../systems/CutsceneAudio';
+import { gameState } from '../systems/GameState';
+import { music } from '../systems/Music';
+import { sfx } from '../systems/Sfx';
 
 // Palette (ART.md)
 const P = {
@@ -43,6 +46,8 @@ export class CutsceneScene extends Phaser.Scene {
   private next?: CutsceneData['next'];
   private audio!: CutsceneAudio;
   private stung = false;
+  private nextBeat = 0;
+  private musicShot = -1;
 
   constructor() {
     super(SCENE.Cutscene);
@@ -79,6 +84,7 @@ export class CutsceneScene extends Phaser.Scene {
     kb.on('keydown-ENTER', () => this.hurry());
     kb.on('keydown-ESC', () => this.finish());
     this.shotStart = this.time.now;
+    gameState.musicOverride = true;
     this.cameras.main.fadeIn(500);
   }
 
@@ -117,6 +123,7 @@ export class CutsceneScene extends Phaser.Scene {
     if (this.ending) return;
     this.ending = true;
     this.audio.stop();
+    gameState.musicOverride = false;
     this.cameras.main.fadeOut(600);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.events.emit('cutscene-done');
@@ -131,6 +138,15 @@ export class CutsceneScene extends Phaser.Scene {
     const t = time - this.shotStart;
     this.audio.setBed(s.art);
     this.audio.update(t, s.art);
+    if (this.musicShot !== this.shot) {
+      this.musicShot = this.shot;
+      if (s.music) music.play(s.music === 'none' ? null : s.music);
+    }
+    // the 8-bit heartbeat under tense shots, speeding up the longer the shot runs
+    if (s.beat && time >= this.nextBeat) {
+      this.nextBeat = time + Math.max(520, 950 - t * 0.04);
+      sfx.heartbeat(0.9);
+    }
     this.draw(s.art, t);
     this.card.setText(s.card ?? '');
     const line = s.lines?.[this.line];
@@ -306,6 +322,123 @@ export class CutsceneScene extends Phaser.Scene {
       case 'black':
         r(0, 0, W, H, P.black);
         break;
+
+      // Home on the last night of Diwali: a room in perspective, diyas on the sill, fireworks outside,
+      // relatives on the sofa, Amma bringing sweets, Arun with his back to us.
+      case 'home': {
+        const room = { x0: 70, y0: 20, x1: 250, y1: 90 }; // the back wall
+        r(0, 0, W, STAGE + 4, P.plumDark);
+        quad([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: room.x1, y: room.y0 }, { x: room.x0, y: room.y0 }], P.plumDeep); // ceiling
+        quad([{ x: 0, y: STAGE + 4 }, { x: W, y: STAGE + 4 }, { x: room.x1, y: room.y1 }, { x: room.x0, y: room.y1 }], P.rust); // floor
+        for (let k = 1; k < 6; k++) { const y = room.y1 + Math.pow(k / 6, 1.7) * (STAGE + 4 - room.y1); r(0, y, W, 1, P.brick); } // floor tiles
+        quad([{ x: 0, y: 0 }, { x: room.x0, y: room.y0 }, { x: room.x0, y: room.y1 }, { x: 0, y: STAGE + 4 }], P.plum); // left wall
+        quad([{ x: W, y: 0 }, { x: room.x1, y: room.y0 }, { x: room.x1, y: room.y1 }, { x: W, y: STAGE + 4 }], P.plum); // right wall
+        r(room.x0, room.y0, room.x1 - room.x0, room.y1 - room.y0, P.maroon); // back wall
+        // the window, with fireworks blooming outside
+        r(130, 30, 60, 36, P.night); r(158, 30, 4, 36, P.plumDeep); r(130, 46, 60, 3, P.plumDeep);
+        for (const [fx, fy, ph] of [[145, 38, 0], [176, 40, 900], [160, 34, 1700]]) {
+          const ft = (t + ph) % 2600;
+          if (ft < 1200) for (let a = 0; a < 8; a++) r(fx + Math.cos(a * 0.8) * ft * 0.008, fy + Math.sin(a * 0.8) * ft * 0.008, 1, 1, a % 2 ? P.terracotta : P.pale, 1 - ft / 1200);
+        }
+        // diyas along the sill, flickering, with warm light on the wall
+        for (let i = 0; i < 7; i++) {
+          const dx = 132 + i * 9;
+          disc(dx + 2, 66, 6, P.terracotta, 0.12);
+          r(dx, 68, 5, 2, P.rust); r(dx + 2, 64 - (flick(120, i) > 0.5 ? 1 : 0), 1, 3, P.sand);
+        }
+        // a TV glow on the left wall, the sofa with relatives (back view and side view)
+        quad([{ x: 18, y: 50 }, { x: 52, y: 42 }, { x: 52, y: 66 }, { x: 18, y: 76 }], Math.floor(t / 400) % 2 ? P.sea : P.tealLight, 0.35);
+        r(200, 74, 70, 20, P.tealDeep); r(200, 70, 70, 6, P.teal); // sofa
+        person(214, 82, 1.3, P.sage); person(236, 82, 1.3, P.greyBlue, false, P.grey); // relatives
+        person(256, 82, 1.2, P.brick, false, P.greyWarm); // Periyappa, grey hair
+        // Amma walking in with a plate of sweets
+        const ax = 70 + Math.min(1, t / 3000) * 50;
+        person(ax, 104, 1.8, P.terracotta, false, P.plumDeep);
+        r(ax + 6, 84, 10, 3, P.grey); r(ax + 7, 82, 2, 2, P.sand); r(ax + 11, 82, 2, 2, P.sand);
+        // Arun in the foreground, back to us
+        person(150, STAGE + 6, 3.6, P.rust, true);
+        vignette(0.25);
+        break;
+      }
+
+      // Chennai bus stand at night: rows of buses in depth, sodium lights, people moving, Arun with his bag.
+      case 'busStand': {
+        skyBands([P.black, P.night, P.plumDeep], 50);
+        r(0, 50, W, STAGE - 46, P.greyWarm);
+        quad([{ x: VX - 30, y: 50 }, { x: VX + 30, y: 50 }, { x: W + 40, y: STAGE + 4 }, { x: -40, y: STAGE + 4 }], P.grey); // the platform
+        // buses parked at an angle, receding to the right
+        for (let i = 4; i >= 0; i--) {
+          const s = 1 - i * 0.17, x = 200 + i * 22, y = 92 - i * 9;
+          r(x, y - 34 * s, 70 * s, 34 * s, i % 2 ? P.teal : P.brick);
+          for (let w = 0; w < 5; w++) r(x + 4 * s + w * 13 * s, y - 30 * s, 10 * s, 9 * s, flick(600, i * 7 + w) > 0.3 ? P.sand : P.night);
+          r(x, y - 8 * s, 70 * s, 3 * s, P.black, 0.4);
+        }
+        // sodium lamps on poles, in depth on the left
+        for (let i = 0; i < 4; i++) {
+          const s = 1 - i * 0.2, x = 40 + i * 30, y = 110 - i * 14;
+          r(x, y - 60 * s, 2 * s + 1, 60 * s, P.greyWarm);
+          disc(x + 4 * s, y - 60 * s, 3 * s + 1, P.terracotta);
+          disc(x + 4 * s, y - 20 * s, 26 * s, P.terracotta, 0.1);
+        }
+        // people walking across, small and far, plus an auto rickshaw rolling past
+        for (let i = 0; i < 6; i++) {
+          const p = ((t / (6000 + i * 900) + hash(i)) % 1), y = 70 + hash(i + 2) * 30, s = 0.6 + (y - 70) / 60;
+          person(-20 + p * (W + 40), y, s, [P.sea, P.brick, P.olive, P.plum, P.sage, P.rust][i], hash(i + 5) > 0.5);
+        }
+        const ap = (t % 5000) / 5000, axp = W + 30 - ap * (W + 80);
+        r(axp, 96, 26, 14, P.olive); r(axp + 4, 90, 18, 7, P.black); r(axp + 2, 98, 6, 6, P.night); disc(axp + 4, 112, 3, P.black); disc(axp + 22, 112, 3, P.black);
+        // Arun in front, bag on his shoulder, phone in hand booking a cab
+        person(110, STAGE + 6, 3.2, P.rust, true);
+        r(110 + 4 * 3.2, STAGE + 6 - 15 * 3.2, 4 * 3.2, 7 * 3.2, P.teal);
+        r(96, STAGE - 44, 6, 9, P.pale, Math.floor(t / 600) % 2 ? 1 : 0.7);
+        vignette(0.25);
+        break;
+      }
+
+      // The village at dawn: fields in perspective, palms, tiled roofs, Mani walking towards the campus.
+      case 'village': {
+        skyBands([P.plumDark, P.plum, P.dusk, P.rust, P.terracotta, P.sand], 62);
+        disc(80, 62, 12, P.sand); for (let k = 2; k >= 1; k--) disc(80, 62, 12 + k * 7, P.terracotta, 0.15);
+        // the campus far away on the horizon: the ring building's silhouette
+        r(228, 52, 50, 10, P.plumDeep); disc(253, 52, 10, P.plumDeep);
+        r(0, 62, W, STAGE - 58, P.olive);
+        for (let k = -12; k <= 12; k++) line(VX + k * 6, 62, VX + k * 60, STAGE + 4, P.moss, 1); // furrows converging
+        quad([{ x: VX + 30, y: 62 }, { x: VX + 36, y: 62 }, { x: VX + 20, y: STAGE + 4 }, { x: VX - 40, y: STAGE + 4 }], P.sand); // the path
+        // palms and houses at several depths
+        for (const [x, y, s] of [[30, 120, 1.6], [70, 92, 1], [270, 100, 1.2], [300, 78, 0.7], [110, 74, 0.6]] as const) {
+          r(x - s, y - 40 * s, 2 * s + 1, 40 * s, P.greyWarm);
+          for (const [dx, dy, w] of [[-12, -2, 10], [-8, -6, 9], [-2, -8, 6], [4, -6, 9], [7, -2, 10]]) r(x + dx * s, y - 40 * s + dy * s, w * s, 2.5 * s, P.leaf);
+        }
+        for (const [x, y, s] of [[40, 86, 1], [260, 80, 0.8]] as const) {
+          r(x, y - 14 * s, 26 * s, 14 * s, P.sand); quad([{ x: x - 3 * s, y: y - 14 * s }, { x: x + 29 * s, y: y - 14 * s }, { x: x + 22 * s, y: y - 22 * s }, { x: x + 4 * s, y: y - 22 * s }], P.brick);
+          r(x + 10 * s, y - 8 * s, 6 * s, 8 * s, P.plumDeep);
+        }
+        // birds crossing the sky
+        for (let i = 0; i < 4; i++) { const bx = ((t / 30 + i * 70) % (W + 40)) - 20, by = 22 + i * 6 + Math.sin(t / 200 + i) * 2; r(bx, by, 2, 1, P.plumDeep); r(bx + 2, by - 1, 1, 1, P.plumDeep); r(bx - 1, by - 1, 1, 1, P.plumDeep); }
+        // Mani walking away down the path with his tiffin box
+        const p = Math.min(1, t / 9000), my = STAGE - 2 - p * 60, ms = 3 - p * 2.2;
+        person(VX - 20 + p * 46, my, ms, P.sea, true);
+        r(VX - 20 + p * 46 + 5 * ms, my - 10 * ms, 3 * ms, 4 * ms, P.grey);
+        vignette(0.2);
+        break;
+      }
+
+      // Morning in the washroom: grey daylight, people crowded at the stall, a sheet over him, the tiffin on the sink.
+      case 'morning': {
+        corridor(() => false, 0.05);
+        r(0, 0, W, STAGE + 4, P.pale, 0.12); // cold daylight wash
+        const body = onFloor(0.3);
+        const s = body.scale;
+        r(body.x - 18 * s, body.y - 5 * s, 36 * s, 5 * s, P.sage); r(body.x - 18 * s, body.y - 5 * s, 36 * s, 1 * s + 1, P.pale);
+        for (let i = 0; i < 5; i++) {
+          const f = onFloor(0.45 + i * 0.06, (i % 2 ? 1 : -1) * (0.5 + i * 0.1));
+          person(f.x + Math.sin(t / 900 + i) * 0.5, f.y, f.scale, [P.teal, P.brick, P.olive, P.plum, P.greyBlue][i], i % 2 === 0);
+        }
+        const sink = onFloor(0.2, 1.4);
+        r(sink.x - 6 * sink.scale, sink.y - 22 * sink.scale, 8 * sink.scale, 6 * sink.scale, P.grey); r(sink.x - 5 * sink.scale, sink.y - 24 * sink.scale, 6 * sink.scale, 2 * sink.scale, P.sage); // the tiffin box
+        vignette(0.3);
+        break;
+      }
 
       // Chase camera behind the bus, on a highway at sunset.
       case 'busOutside': {

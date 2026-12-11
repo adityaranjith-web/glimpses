@@ -51,6 +51,7 @@ export class Chaser {
   }
 
   update(time: number): void {
+    gameState.chasing = this.mode === 'chasing';
     // Only at night, from 11:30 PM to 4:30 AM, outdoors.
     const m = gameState.minutes;
     const deepNight = m >= 23 * 60 + 30 || m < 4 * 60 + 30;

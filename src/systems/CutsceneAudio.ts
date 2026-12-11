@@ -116,8 +116,8 @@ export class CutsceneAudio {
     const out = this.gain(1);
     const stop = () => { for (const n of nodes) try { n.stop(); } catch { /* already stopped */ } out.disconnect(); };
 
-    if (art === 'busOutside' || art === 'busInside' || art === 'cabNight') {
-      const inside = art !== 'busOutside';
+    if (art === 'busOutside' || art === 'busInside' || art === 'cabNight' || art === 'busStand') {
+      const inside = art !== 'busOutside' && art !== 'busStand';
       const bus = art !== 'cabNight';
       // engine: a low growl with a slow wobble
       const eng = this.osc('sawtooth', bus ? 48 : 68);
@@ -138,7 +138,7 @@ export class CutsceneAudio {
       wind.connect(windF).connect(windG).connect(out);
       start(eng, road, wind);
       out.gain.value = 0.9;
-    } else if (art === 'gateNight' || art === 'black') {
+    } else if (art === 'gateNight' || art === 'black' || art === 'village') {
       // night air: wind and crickets
       const wind = this.noiseSource();
       const wf = this.filter('lowpass', 450);
@@ -203,6 +203,9 @@ export class CutsceneAudio {
         this.next[key] = t + min + Math.random() * (max - min);
       }
     };
+    if (art === 'village') every('bird', 900, 2600, () => this.bird());
+    if (art === 'home') every('cracker', 1800, 4000, () => this.cracker(0.4));
+    if (art === 'busStand') { every('horn', 2500, 6000, () => this.horn(0.8)); every('crowd', 400, 900, () => this.murmur()); }
     if (art === 'cabNight' || art === 'gateNight') every('cracker', 2500, 7000, () => this.cracker(art === 'cabNight' ? 0.5 : 0.8));
     if (art === 'cabNight') every('horn', 6000, 12000, () => this.horn());
     if (art === 'busOutside') every('horn', 7000, 14000, () => this.horn(0.6));
@@ -224,6 +227,27 @@ export class CutsceneAudio {
       o.connect(lp).connect(out);
       return [o];
     }, who ? 0.025 : 0.012, 0.002, 0.04);
+  }
+
+  bird(): void {
+    const f0 = 2600 + Math.random() * 1200;
+    for (let k = 0; k < 3; k++)
+      setTimeout(() => this.hit((out) => {
+        const o = this.osc('sine', f0);
+        o.frequency.exponentialRampToValueAtTime(f0 * 1.3, this.now() + 0.06);
+        o.connect(out);
+        return [o];
+      }, 0.02, 0.005, 0.07), k * 110);
+  }
+
+  /** A snatch of distant crowd talk: a short band of noise at voice pitch. */
+  murmur(): void {
+    this.hit((out) => {
+      const n = this.noiseSource(false);
+      const f = this.filter('bandpass', 300 + Math.random() * 500, 2);
+      n.connect(f).connect(out);
+      return [n];
+    }, 0.025, 0.05, 0.3);
   }
 
   cracker(level = 1): void {

@@ -1,9 +1,11 @@
 // Story cutscenes (STORY.md). Each shot is one pixel picture (drawn in CutsceneScene) plus lines of
 // dialogue. A shot with no lines advances by itself after `ms`. Rewrite the text freely.
 
+import type { Track } from '../systems/Music';
+
 export type ShotArt =
-  | 'black' | 'busOutside' | 'busInside' | 'cabNight' | 'gateNight'
-  | 'washroom' | 'teddy' | 'teddyBack' | 'sigil' | 'choke' | 'bearhead';
+  | 'black' | 'home' | 'busOutside' | 'busInside' | 'busStand' | 'cabNight' | 'gateNight'
+  | 'village' | 'washroom' | 'teddy' | 'teddyBack' | 'sigil' | 'choke' | 'morning' | 'bearhead';
 
 export interface Line {
   who?: string; // speaker name; empty = narration / caption
@@ -15,6 +17,10 @@ export interface Shot {
   card?: string; // big centred text (title cards)
   ms?: number; // auto-advance after this long when there are no lines
   lines?: Line[];
+  /** Music for this shot (crossfades). Leave out to keep the previous shot's music. */
+  music?: Track | 'none';
+  /** An 8-bit heartbeat under the shot (tense moments). */
+  beat?: boolean;
 }
 
 // The legend's monster. "Karadi" is Tamil for bear: what the old staff call him.
@@ -22,24 +28,45 @@ export const MONSTER_NAME = 'the Karadi';
 
 export const CUTSCENES: Record<string, Shot[]> = {
   intro: [
-    { art: 'black', card: 'Diwali break.', ms: 2200 },
-    { art: 'black', card: 'Two weeks at home.', ms: 2200 },
+    { art: 'black', card: 'Diwali break.', ms: 2400, music: 'retro_journey' },
+    {
+      art: 'home',
+      lines: [
+        { text: '(Home. The last night of the break. Diyas on every window sill.)' },
+        { who: 'Periyappa', text: 'Arun! MBA boy! So? Which company? Google? Amazon?' },
+        { who: 'Amma', text: 'Results are still coming, Periyappa. He is preparing.' },
+        { who: 'Periyappa', text: 'Preparing, preparing. In my time we just worked.' },
+        { who: 'Arun', text: '(They came three weeks ago. I haven\'t opened the email since.)' },
+        { who: 'Amma', text: 'Eat one more laddu, kanna. You look thin.' },
+      ],
+    },
     { art: 'black', card: 'Two weeks of\n"So, how are placements going?"', ms: 3000 },
     {
       art: 'busOutside',
       lines: [
         { who: 'Arun', text: 'Eight hours to Chennai. Amma packed enough murukku for eight days.' },
-        { who: 'Arun', text: 'She asked about my results again. I said they are still coming.' },
-        { who: 'Arun', text: 'They came three weeks ago.' },
+        { who: 'Arun', text: 'Everyone asked which company. Nobody asked how I was.' },
+        { who: 'Arun', text: 'Classes start Monday. I told them I wanted a head start.' },
+        { who: 'Arun', text: 'I just didn\'t want one more dinner of questions.' },
       ],
     },
     {
       art: 'busInside',
+      beat: false,
       lines: [
         { text: '(Phone buzzes.)' },
         { who: 'Amma', text: 'Reached? Eat something hot. Call when you reach.' },
         { who: 'Arun', text: 'Will call, Amma.' },
         { who: 'Arun', text: '...Tomorrow.' },
+      ],
+    },
+    { art: 'black', card: 'Chennai.\n10:40 PM', ms: 2400 },
+    {
+      art: 'busStand',
+      lines: [
+        { who: 'Arun', text: 'The bus stand at night smells of jasmine and diesel.' },
+        { who: 'Arun', text: 'Every auto wants double fare after Diwali. I book a cab instead.' },
+        { text: '(Somewhere a cracker goes off. Somebody\'s Diwali is still going.)' },
       ],
     },
     {
@@ -50,14 +77,16 @@ export const CUTSCENES: Record<string, Shot[]> = {
         { who: 'Driver', text: 'Campus people don\'t come back this early. Everyone is still at home, no?' },
         { who: 'Arun', text: 'Classes start Monday. I wanted a head start.' },
         { who: 'Driver', text: 'Head start. Hm.' },
-        { text: '(A long silence. Somewhere far away, a cracker goes off.)' },
+        { text: '(A long silence. The streetlights go past, one, two, three.)' },
         { who: 'Driver', text: 'My cousin worked there once. Housekeeping. Night shift.' },
         { who: 'Driver', text: 'He doesn\'t talk about it.' },
+        { who: 'Driver', text: 'He doesn\'t go near washrooms at night either. Grown man.' },
         { who: 'Arun', text: '...Okay.' },
       ],
     },
     {
       art: 'gateNight',
+      music: 'night_ambience',
       lines: [
         { who: 'Guard', text: 'Name?' },
         { who: 'Arun', text: 'Arun. Hostel Block 3.' },
@@ -68,28 +97,42 @@ export const CUTSCENES: Record<string, Shot[]> = {
         { who: 'Guard', text: '...Plumbing.' },
       ],
     },
-    { art: 'black', card: '11:40 PM\nGLIMPSES campus', ms: 2400 },
+    { art: 'black', card: '11:40 PM\nGLIMPSES campus', ms: 2600 },
   ],
 
   // Sneha tells the legend. Played in the middle of her conversation (see SNEHA in this file).
   legend: [
     {
+      art: 'village',
+      music: 'horror_legend',
+      lines: [
+        { who: 'Sneha', text: 'Years ago there was a man from the village down the road. Everyone called him Mani.' },
+        { who: 'Sneha', text: 'Every evening at six he walked here with a steel tiffin box. His wife packed it.' },
+        { who: 'Sneha', text: 'Rice, rasam, a little pickle. Same thing every night.' },
+        { who: 'Sneha', text: 'Night shift. Housekeeping. The old block was his.' },
+      ],
+    },
+    {
       art: 'washroom',
       lines: [
-        { who: 'Sneha', text: 'Years ago, there was a man from the village down the road.' },
-        { who: 'Sneha', text: 'He got a job here. Housekeeping. Night shift.' },
-        { who: 'Sneha', text: 'One night, cleaning the common washroom in the old block, he found a teddy bear.' },
+        { who: 'Sneha', text: 'Corridors, classrooms, and last of all, the common washroom.' },
+        { who: 'Sneha', text: 'He used to hum while he mopped. Old film songs.' },
+        { who: 'Sneha', text: 'That night the tube lights kept flickering. And under the last sink...' },
+        { who: 'Sneha', text: '...there was a teddy bear.' },
       ],
     },
     {
       art: 'teddy',
+      beat: true,
       lines: [
         { who: 'Sneha', text: 'Just sitting there on the wet floor. No name tag. Nobody\'s.' },
+        { who: 'Sneha', text: 'It was dry. The floor all around it was wet, and it was dry.' },
         { who: 'Sneha', text: 'He picked it up. Turned it around.' },
       ],
     },
     {
       art: 'teddyBack',
+      beat: true,
       lines: [
         { who: 'Sneha', text: 'The back was stitched all over with little marks. Like writing. But not any writing.' },
         { who: 'Sneha', text: 'He didn\'t understand them. He just kept turning it in his hands.' },
@@ -97,6 +140,7 @@ export const CUTSCENES: Record<string, Shot[]> = {
     },
     {
       art: 'sigil',
+      beat: true,
       lines: [
         { who: 'Sneha', text: 'One of them was an X. With a line coming out of the middle...' },
         { who: 'Sneha', text: '...that curled to the right at the end. Like a fishing rod.' },
@@ -105,17 +149,27 @@ export const CUTSCENES: Record<string, Shot[]> = {
     },
     {
       art: 'choke',
+      beat: true,
       lines: [
         { who: 'Sneha', text: 'And he couldn\'t breathe.' },
         { who: 'Sneha', text: 'Like the stuffing was in his own throat.' },
         { who: 'Sneha', text: 'He went down on that floor. Clawing at his neck. Nobody heard him.' },
-        { who: 'Sneha', text: 'They found him there in the morning.' },
+        { who: 'Sneha', text: 'The tube lights kept flickering the whole time.' },
+      ],
+    },
+    {
+      art: 'morning',
+      lines: [
+        { who: 'Sneha', text: 'In the morning, two first-years found him.' },
+        { who: 'Sneha', text: 'No marks on him. Just his own hands at his own throat.' },
+        { who: 'Sneha', text: 'His tiffin box was still on the sink. Unopened.' },
+        { who: 'Sneha', text: 'And the bear was gone.' },
       ],
     },
     {
       art: 'bearhead',
+      beat: true,
       lines: [
-        { who: 'Sneha', text: 'But the bear was gone.' },
         { who: 'Sneha', text: 'They say it took him. Or he took it. The head became his head.' },
         { who: 'Sneha', text: 'If you are ever alone in an empty washroom, late at night...' },
         { who: 'Sneha', text: '...you might see him. A man with a bear\'s head.' },

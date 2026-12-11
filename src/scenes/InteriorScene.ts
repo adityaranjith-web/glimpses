@@ -9,6 +9,7 @@ import type { InteriorStart } from '../systems/places';
 import { saveGame } from '../systems/SaveSystem';
 import type { TileAnimator } from '../systems/TileAnimator';
 import { Prompt } from '../ui/Prompt';
+import { sfx } from '../systems/Sfx';
 import { CampusMap } from '../ui/CampusMap';
 
 const USE_DISTANCE = 26;
@@ -96,6 +97,7 @@ export class InteriorScene extends Phaser.Scene {
   private leave(): void {
     if (this.leaving) return;
     this.leaving = true;
+    sfx.door();
     this.cameras.main.fadeOut(150);
     this.cameras.main.once('camerafadeoutcomplete', () =>
       this.scene.start(SCENE.Game, { spawnX: this.info.returnX, spawnY: this.info.returnY, facing: this.info.returnFacing }),

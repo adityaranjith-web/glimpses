@@ -83,6 +83,15 @@
   gate in depth, a perspective washroom corridor for the legend. Generated sound (`src/systems/CutsceneAudio.ts`):
   engine and road, night air and crickets, crackers and horns, fluorescent buzz, drips, footsteps, heartbeat,
   a low drone, one sting (counts towards the 8 jump scares), and a voice blip per speaker.
+- Music (`src/systems/Music.ts`, files in `assets/audio/music/`): title and journey = retro_journey, day =
+  day_campus, dusk = dusk_party, night = night_ambience (with the generated wind and dread pulse kept),
+  being hunted = chase_fear, the legend = horror_legend. Crossfades; cutscenes pick music per shot.
+- 8-bit sound effects (`src/systems/Sfx.ts`): footsteps, doors, floppy pickup, dialogue voice blips per
+  speaker, and an 8-bit heartbeat (in tense cutscene shots, and in game when the thing is near).
+- Cutscenes expanded: Diwali at home (Periyappa's questions), the Chennai bus stand, Mani's village at dawn,
+  the night shift, the morning he was found; more lines throughout. Shots: `src/data/cutscenes.ts`.
+- Ready for AI voiceover/music later: lines have speakers (one file per line can be played from
+  CutsceneScene), music tracks are swappable by name.
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.
