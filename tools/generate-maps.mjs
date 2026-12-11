@@ -294,11 +294,11 @@ const hostelBlocks = [
   ['h1', 'Hostel Block 1', [175, 203, 355, 243], 'S', 265],
   ['h2', 'Hostel Block 2', [385, 225, 500, 278], 'S', 440],
   ['h3', 'Hostel Block 3', [500, 245, 700, 295], 'S', 600],
-  ['h4', 'Hostel Block 4', [730, 262, 845, 322], 'S', 790],
+  ['h4', 'Mess (Hostel Block 4)', [730, 262, 845, 322], 'S', 790],
   ['h5', 'Hostel Block 5', [865, 280, 1080, 322], 'S', 970],
 ];
 for (const [key, name, r, side, at] of hostelBlocks) {
-  const b = addBuilding(key, name, 'hostel5', 'Hostel Blocks');
+  const b = addBuilding(key, name, key === 'h4' ? 'mess' : 'hostel5', 'Hostel Blocks');
   rectBld(b, ...r);
   placeDoor(b, side, at);
 }
@@ -727,6 +727,12 @@ function interior(key, title, type) {
     fill(10, h - 1, 11, h - 1, DOOR);
     exit = [10 * TS, (h - 1) * TS, 2 * TS, TS];
     spawnPt = [11 * TS, (h - 3) * TS];
+  } else if (type === 'mess') {
+    make(26, 16);
+    fill(1, 1, w - 2, h - 2, FLOOR);
+    fill(11, h - 1, 12, h - 1, DOOR);
+    exit = [11 * TS, (h - 1) * TS, 2 * TS, TS];
+    spawnPt = [12 * TS, (h - 3) * TS];
   } else if (type === 'gatehouse') {
     make(12, 8);
     fill(1, 1, w - 2, h - 2, FLOOR);
@@ -737,7 +743,13 @@ function interior(key, title, type) {
   } else throw new Error(`unknown interior type ${type}`);
 
   // Furniture you can use: your bed (Hostel Block 3 is your block) and TVs for floppy disks.
-  const furniture = { h3: [['bed', 1, 1], ['tv', 13, 1]], gate: [['tv', 9, 1]], a2: [['tv', 12, 1]], w3: [['tv', 10, 1]] }[key] ?? [];
+  const messTables = [];
+  for (const y of [5, 8, 11]) for (const x of [3, 8, 15, 20]) messTables.push(['mess_table', x, y]);
+  const furniture = {
+    h3: [['bed', 1, 1], ['tv', 13, 1], ['bucket', 27, 2]], // your room, the common TV room, the bathroom
+    h4: [['serving_counter', 10, 1], ...messTables],
+    gate: [['tv', 9, 1]], a2: [['tv', 12, 1]], w3: [['tv', 10, 1]],
+  }[key] ?? [];
   const propObjs = furniture.map(([name, x, y]) => {
     for (let k = 0; k < PROPS[name].foot[0]; k++) set(x + k, y, PROP);
     return { gid: propGid(name), name, type: 'prop', x: x * TS, y: (y + 1) * TS, width: PROPS[name].w, height: PROPS[name].h, properties: [] };

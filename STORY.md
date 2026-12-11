@@ -50,6 +50,25 @@ the ring building, but nobody lit them. The player walks in and is in **the othe
 - **Open questions:** is Sneha Meera (section 3), or a new character, or the scratched-out student? Is the night
   chaser the Karadi, and should washrooms be where he hunts? Sneha currently uses a placeholder sprite.
 
+## 1c. Saturday (agreed 2026-12-11)
+
+- **The calendar:** the arrival night is **Friday** (Day 1). Classes start **Monday** (Day 4), when all the
+  students come back. Until then the campus is empty of people (only cats, dogs, the cook, Sneha).
+- **Saturday morning (Day 2):** Arun wakes at 7 AM in his room, has a cold **bucket bath** (the bucket in the last
+  room of Hostel Block 3), then goes to **the mess** (Hostel Block 4) for breakfast.
+- **Professor Kaapi** (optional): a tabby on the road between Block 3 and the mess who answers in MBA memes ("Cost
+  and Management Accounting, huh? COMA, huh? Well, that will do that to you", "Convince me this is not your first
+  rodeo", "Convince me. Right now.", "Tamas. Rajas. Sattva."...). About one time in four he says something he
+  should not know: the real date and time on the player's device, how long they have been playing, their screen
+  size, that he knows it's a simulation. (Read on the device only; nothing is sent anywhere.)
+- **Breakfast with Sneha:** small talk about Monday's COMA midterm, the marketing professor, the library. Arun
+  asks which room she's in: she isn't on the hostel list, and she doesn't know ("I remember the corridor. The light
+  at the end of it. I don't remember the door."). She hasn't touched her plate. She warns him: **"Be careful the
+  next time you sleep. Sleep is when this place comes closest. Don't follow anyone you meet there. Not even me."**
+  Then she is gone, and the cook asks who he was talking to: "Only you have come in since morning. I made idli for
+  one." Saturday is then free to explore.
+- **Next (to be written):** the Saturday night sleep, given Sneha's warning.
+
 ## 2. Tone rules (always follow)
 
 - **The horror lives in the empty campus and in the entity, never in the festival or in religious imagery.** Diyas,

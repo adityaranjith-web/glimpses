@@ -50,4 +50,7 @@ export const PROPS = {
   bed: { w: 32, h: 16, foot: [2, 1], solid: true }, // your bed in your hostel room: sleep here
   tv: { w: 16, h: 24, foot: [1, 1], solid: true }, // insert floppy disks here
   floppy: { w: 10, h: 10, foot: [1, 1], solid: false }, // night pickup (placed via the items layer)
+  bucket: { w: 16, h: 16, foot: [1, 1], solid: true }, // bath: bucket and mug
+  mess_table: { w: 32, h: 16, foot: [2, 1], solid: true },
+  serving_counter: { w: 48, h: 24, foot: [3, 1], solid: true }, // breakfast
 };

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CLOCK, DEBUG, GAME_HEIGHT, GAME_WIDTH, SCENE } from '../config';
 import { AmbientAudio } from '../systems/AmbientAudio';
-import { gameState } from '../systems/GameState';
+import { dayLabel, gameState } from '../systems/GameState';
 import { music } from '../systems/Music';
 import { sfx } from '../systems/Sfx';
 import { homeStart } from '../systems/places';
@@ -18,6 +18,8 @@ const TASK_TEXT = {
   hasFile: 'Task: bring the file back to Moss',
   done: '',
   goToRoom: 'Go to your room: Hostel Block 3',
+  takeBath: 'Have a bath (bucket in the last room)',
+  goToMess: 'Breakfast: the mess (Hostel Block 4)',
 } as const;
 
 // Runs on top of the Game and Interior scenes: ticks the clock, draws the HUD (clock, health, task,
@@ -65,6 +67,11 @@ export class HudScene extends Phaser.Scene {
       ['hurt', () => this.flashHurt()],
       ['death', () => this.blackoutSequence()],
       ['sleep', () => this.sleepSequence()],
+      ['bath', () => this.blackScreen(['You take a cold bucket bath.', 'Very cold. Very awake.'], () => {
+        gameState.task = 'goToMess';
+        gameState.banner('Breakfast at the mess:\nHostel Block 4', 3500);
+        void saveGame();
+      })],
     ];
     for (const [e, h] of handlers) gameState.events.on(e, h);
     this.events.once('shutdown', () => handlers.forEach(([e, h]) => gameState.events.off(e, h)));
@@ -79,7 +86,7 @@ export class HudScene extends Phaser.Scene {
     gameState.tick(delta);
     this.cameras.main.setVisible(!gameState.mapOpen);
 
-    this.clockText.setText(`Day ${gameState.day}  ${gameState.timeText}`);
+    this.clockText.setText(`${dayLabel(gameState.day)}  ${gameState.timeText}`);
     const night = gameState.isNight;
     const late = gameState.minutes >= CLOCK.nightStart - 60 && !night; // the last hour before 11 PM
     this.clockText.setColor(night ? '#61a19f' : late ? '#a56850' : '#83b3b0');
@@ -192,8 +199,9 @@ export class HudScene extends Phaser.Scene {
 
   // The first night (arrival) ends when you sleep or reach dawn: the normal days begin.
   private endArrivalNight(): void {
+    if (!gameState.flags.arrivalNight) return;
     delete gameState.flags.arrivalNight;
-    if (gameState.task === 'goToRoom') gameState.task = 'none';
+    gameState.task = 'takeBath'; // Saturday morning: bath, then breakfast at the mess
   }
 
   // Your bed (after 8 PM): sleep until 7 AM. Saves the game.

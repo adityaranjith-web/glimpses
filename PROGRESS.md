@@ -97,6 +97,12 @@
   paused. A checkpoint saves your exact position (campus or inside a building) plus everything else; it goes
   to the browser and Supabase like other saves, and Continue on the title resumes from it. Automatic saves
   (sleeping, dawn, disks) clear the position, so you wake in your room. No saving before you meet Sneha.
+- **3 save slots** (local + Supabase; `saves` key is now user + slot). Title: Continue (pick a slot) or New game
+  (pick a slot; overwriting asks first). Pause menu: save / load into any slot. Old single saves became slot 1.
+- Weekdays on the clock (Fri Day 1 ... Mon Day 4). Students (and Pip/Moss/Wren) only appear from Monday.
+- Saturday morning (STORY.md 1c): bucket bath in Block 3, Professor Kaapi the meme cat, breakfast at the mess
+  (Hostel Block 4 is now the mess: tables, serving counter, the cook) with Sneha's warning; eating at the counter
+  restores health once a day.
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.

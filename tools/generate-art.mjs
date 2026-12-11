@@ -436,9 +436,37 @@ function floppy() {
   p.px(8, 8, C.black);
   return p;
 }
+function bucket() {
+  const p = new Img(16, 16);
+  shadow(p, 2, 15, 12);
+  p.rect(3, 5, 10, 10, C.teal); p.rect(3, 5, 10, 2, C.seaTeal); p.rect(4, 7, 8, 1, C.tealDeep);
+  p.rect(4, 6, 8, 1, C.tealPale); // water
+  for (let x = 3; x < 13; x++) p.px(x, 4 - Math.round(Math.sin(((x - 3) / 9) * Math.PI) * 2), C.grey); // handle
+  p.rect(12, 9, 3, 4, C.brick); p.px(15, 10, C.brick); // the mug
+  return p;
+}
+function messTable() {
+  const p = new Img(32, 16);
+  shadow(p, 1, 15, 30);
+  p.rect(0, 3, 32, 8, C.sage); p.rect(0, 3, 32, 1, C.tealPale); p.rect(0, 10, 32, 1, C.greyWarm);
+  for (const x of [5, 19]) { p.rect(x, 4, 8, 5, C.grey); p.rect(x + 1, 5, 6, 3, C.sage); } // steel plates
+  for (const x of [2, 28]) p.rect(x, 11, 2, 4, C.greyWarm);
+  return p;
+}
+function servingCounter() {
+  const p = new Img(48, 24);
+  shadow(p, 1, 23, 46);
+  p.rect(0, 10, 48, 13, C.greyWarm); p.rect(0, 10, 48, 2, C.sage);
+  p.rect(4, 2, 12, 9, C.grey); p.rect(5, 1, 10, 2, C.sage); // idli pot
+  p.rect(20, 4, 10, 7, C.grey); p.rect(21, 3, 8, 2, C.sage); p.rect(22, 5, 6, 2, C.terracotta); // sambar
+  p.rect(34, 6, 10, 5, C.grey); p.rect(35, 6, 8, 2, C.tealPale); // chutney
+  for (let i = 0; i < 3; i++) p.px(9 + i * 2, 0, C.tealPale, 140); // steam
+  return p;
+}
 const propArt = {
   bench, bicycle_teal: () => bicycle(C.teal), bicycle_red: () => bicycle(C.brick), notice_board: noticeBoard,
   chappals, clothesline, potted_plant: pottedPlant, streetlamp, bed, tv, floppy,
+  bucket, mess_table: messTable, serving_counter: servingCounter,
 };
 for (const [name, def] of Object.entries(PROPS)) {
   const img = propArt[name]();

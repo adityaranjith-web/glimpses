@@ -4,7 +4,7 @@ import { Npc } from '../entities/Npc';
 import { Wanderer } from '../entities/Wanderer';
 import { RESIDENTS } from '../data/residents';
 import { Player } from '../entities/Player';
-import { gameState } from '../systems/GameState';
+import { gameState, STUDENTS_BACK_DAY } from '../systems/GameState';
 import { Lighting } from '../systems/Lighting';
 import { buildMap } from '../systems/MapVisuals';
 import { Particles } from '../systems/Particles';
@@ -216,10 +216,18 @@ export class GameScene extends Phaser.Scene implements Pausable {
       if (t.index === 2) paths.push([t.pixelX + 8, t.pixelY + 8]);
       if (t.index === 1 || t.index === 5) open.push([t.pixelX + 8, t.pixelY + 8]);
     });
+    const raw = this.cache.tilemap.get(CAMPUS_MAP).data as { layers: { name: string; objects?: { name: string; properties?: { name: string; value: unknown }[] }[] }[] };
+    const doorSpot = (name: string) => {
+      const d = raw.layers.find((l) => l.name === 'doors')?.objects?.find((o) => o.name === name);
+      const v = (n: string) => Number(d?.properties?.find((p) => p.name === n)?.value);
+      return d ? { x: v('exitX') - TILE * 3, y: v('exitY') + TILE } : null;
+    };
     this.wanderers = RESIDENTS.map((def) => {
       const pool = def.kind === 'human' || Math.random() < 0.4 ? paths : open;
-      const [x, y] = pool[Math.floor(Math.random() * pool.length)];
+      const home = def.home ? doorSpot(def.home) : null;
+      const [x, y] = home ? [home.x, home.y] : pool[Math.floor(Math.random() * pool.length)];
       const w = new Wanderer(this, def, x, y, ground);
+      w.home = home;
       this.physics.add.collider(w.sprite, ground);
       return w;
     });
@@ -241,7 +249,7 @@ export class GameScene extends Phaser.Scene implements Pausable {
 
   private talk(npc: Npc | Wanderer): void {
     if (npc instanceof Wanderer) {
-      const lines = npc.def.lines[Math.floor(Math.random() * npc.def.lines.length)];
+      const lines = npc.def.talk ? npc.def.talk() : npc.def.lines[Math.floor(Math.random() * npc.def.lines.length)];
       npc.talkTo(this.player.sprite.x, this.player.sprite.y, true);
       gameState.inputLocked = true;
       const speaker = npc.def.kind === 'human' ? npc.def.name : `${npc.def.name} (${npc.def.kind})`;
@@ -269,10 +277,12 @@ export class GameScene extends Phaser.Scene implements Pausable {
     this.animator.update(time);
     this.particles.update(time, delta);
     const day = !gameState.isNight;
-    for (const n of this.npcs) n.setPresent(day);
+    // The students only come back on Monday (Day 4): until then the campus is empty of people.
+    const studentsBack = gameState.day >= STUDENTS_BACK_DAY;
+    for (const n of this.npcs) n.setPresent(day && studentsBack);
     // People stay in after dark; the cats and dogs don't.
     for (const w of this.wanderers) {
-      w.setPresent(day || w.def.kind !== 'human');
+      w.setPresent(w.def.kind !== 'human' || (day && studentsBack));
       w.update(time);
     }
     this.fileItem?.setVisible(gameState.task === 'active');

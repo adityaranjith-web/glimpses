@@ -10,6 +10,8 @@ import { saveGame, SaveData } from '../systems/SaveSystem';
 import type { Pausable } from './PauseScene';
 import type { TileAnimator } from '../systems/TileAnimator';
 import { Prompt } from '../ui/Prompt';
+import { DialogueBox } from '../ui/DialogueBox';
+import { MessMorning } from '../systems/MessMorning';
 import { sfx } from '../systems/Sfx';
 import { CampusMap } from '../ui/CampusMap';
 
@@ -32,6 +34,8 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
   private useKeys!: Phaser.Input.Keyboard.Key[];
   private furniture: BuiltMap['propList'] = [];
   private campusMap!: CampusMap;
+  private dialogue!: DialogueBox;
+  private mess: MessMorning | null = null;
 
   constructor() {
     super(SCENE.Interior);
@@ -48,7 +52,8 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
 
     const { map, ground, animator, lights, propList } = buildMap(this, interiorKey(this.info.id));
     this.animator = animator;
-    this.furniture = propList.filter((p) => p.name === 'bed' || p.name === 'tv');
+    this.furniture = propList.filter((p) => ['bed', 'tv', 'bucket', 'serving_counter'].includes(p.name));
+    this.mess = null;
     this.cameras.main.setBackgroundColor('#262d2f');
 
     const start = map.findObject('spawns', (o) => o.name === 'player_start')!;
@@ -81,6 +86,12 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
     this.lighting = new Lighting(this, this.player.sprite, this.player.facing, lights, false);
     this.particles = new Particles(this, [], false);
     this.prompt = new Prompt(this);
+    this.dialogue = new DialogueBox(this);
+    if (this.info.id === 'h4') {
+      const counter = propList.find((p) => p.name === 'serving_counter');
+      const table = propList.filter((p) => p.name === 'mess_table')[5];
+      this.mess = new MessMorning(this, this.dialogue, this.player.sprite, counter, table);
+    }
     this.input.keyboard!.on('keydown-ESC', () => this.openPause());
     // Indoors the map shows you at this building's door; nothing hunts you inside.
     this.campusMap = new CampusMap(this, () => ({ x: this.info.returnX, y: this.info.returnY, facing: this.player.facing }), () => [], title0(map, this.info.title));
@@ -130,6 +141,18 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
   }
 
   private use(f: BuiltMap['propList'][number]): void {
+    if (f.name === 'bucket') {
+      if (gameState.task === 'takeBath') gameState.events.emit('bath');
+      else gameState.banner('You already had a bath.\nUnlike some people.', 2500);
+      return;
+    }
+    if (f.name === 'serving_counter') {
+      if (gameState.flags.breakfastDay === gameState.day) return gameState.banner('Seconds? The cook glares at you.', 2500);
+      gameState.flags.breakfastDay = gameState.day;
+      gameState.heal(gameState.maxHealth);
+      gameState.banner('Idli, sambar, chutney.\nYou feel human again.', 3000);
+      return;
+    }
     if (f.name === 'bed') {
       if (!gameState.isNight && gameState.minutes < SLEEP_FROM) {
         gameState.banner('Not tired yet.\n(You can sleep from 8 PM.)', 2500);
@@ -165,9 +188,18 @@ export class InteriorScene extends Phaser.Scene implements Pausable {
     this.lighting.setFacing(this.player.facing);
     this.campusMap.update(time);
 
+    this.mess?.update();
+    const pressed = this.useKeys.some((k) => Phaser.Input.Keyboard.JustDown(k));
+    this.dialogue.update(delta);
+    if (this.dialogue.isOpen) {
+      this.prompt.hide();
+      if (pressed) this.dialogue.next();
+      return;
+    }
     const f = gameState.inputLocked ? undefined : this.near();
-    if (f) this.prompt.show(f.x + f.w / 2, f.y - f.h - 2, f.name === 'bed' ? 'Sleep' : 'Insert disk');
+    const label: Record<string, string> = { bed: 'Sleep', tv: 'Insert disk', bucket: 'Bath', serving_counter: 'Eat' };
+    if (f) this.prompt.show(f.x + f.w / 2, f.y - f.h - 2, label[f.name]);
     else this.prompt.hide();
-    if (f && this.useKeys.some((k) => Phaser.Input.Keyboard.JustDown(k))) this.use(f);
+    if (f && pressed) this.use(f);
   }
 }

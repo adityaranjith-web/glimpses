@@ -209,3 +209,38 @@ export const SNEHA: { before: Line[]; after: Line[] } = {
     { who: 'Sneha', text: 'Smart guard.' },
   ],
 };
+
+// Saturday breakfast at the mess (in-game conversation, src/systems/MessMorning.ts).
+export const MESS: { talk: Line[]; cook: Line[] } = {
+  talk: [
+    { who: 'Sneha', text: 'Arun! You survived the night.' },
+    { who: 'Arun', text: 'Barely. The pipes in Block 3 sound like someone breathing inside them.' },
+    { who: 'Sneha', text: 'That\'s just Block 3. It\'s been asthmatic for years.' },
+    { who: 'Sneha', text: 'Idli is good today. Well. It\'s idli.' },
+    { who: 'Arun', text: 'Monday is the COMA midterm, right?' },
+    { who: 'Sneha', text: 'Cost and Management Accounting. COMA. The name is a warning.' },
+    { who: 'Arun', text: 'And the marketing prof with the laser pointer.' },
+    { who: 'Sneha', text: 'He will ask you about the 4 Ps. Say "it depends". Works every time.' },
+    { who: 'Arun', text: 'Have you started studying?' },
+    { who: 'Sneha', text: 'I\'ve been here the whole break. I\'ve read every case in the library twice.' },
+    { who: 'Sneha', text: 'Some of them three times. Some of them read me back.' },
+    { who: 'Arun', text: '...Right.' },
+    { who: 'Arun', text: 'Can I ask you something? I looked at the hostel list at the gate last night.' },
+    { who: 'Arun', text: 'There\'s no Sneha on it. Not in any block. Which room are you in?' },
+    { who: 'Sneha', text: '...' },
+    { who: 'Sneha', text: 'I don\'t know.' },
+    { who: 'Arun', text: 'You don\'t know which room you live in?' },
+    { who: 'Sneha', text: 'I remember the corridor. The light at the end of it. I don\'t remember the door.' },
+    { text: '(She looks down at her plate. She hasn\'t touched it.)' },
+    { who: 'Sneha', text: 'Arun. Be careful the next time you sleep.' },
+    { who: 'Arun', text: 'What does that mean?' },
+    { who: 'Sneha', text: 'Sleep is when this place comes closest. Don\'t follow anyone you meet there.' },
+    { who: 'Sneha', text: 'Not even me.' },
+  ],
+  cook: [
+    { who: 'Cook', text: 'Thambi. Who are you talking to?' },
+    { who: 'Arun', text: 'The girl. Sneha. She was sitting right here.' },
+    { who: 'Cook', text: 'Only you have come in since morning. I made idli for one.' },
+    { who: 'Cook', text: 'Eat. You look like you didn\'t sleep.' },
+  ],
+};

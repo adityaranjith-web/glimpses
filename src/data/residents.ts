@@ -1,3 +1,5 @@
+import { kaapiTalk } from './catMemes';
+
 // Everyone (and every animal) wandering the campus by day. Placeholders for now: each entry has a
 // stable id so it can later get its own character, schedule and dialogue (see STORY.md).
 //
@@ -11,6 +13,10 @@ export interface ResidentDef {
   kind: ResidentKind;
   sheet: string;
   lines: string[][]; // conversations; one is picked each time you talk
+  /** Instead of `lines`: a conversation made up each time you talk. */
+  talk?: () => string[];
+  /** Stays near this door (its name in the campus map), within a few tiles. */
+  home?: string;
 }
 
 // Placeholder lines, shared until each person gets their own.
@@ -54,6 +60,8 @@ const dogs: [string, string][] = [
 ];
 
 export const RESIDENTS: ResidentDef[] = [
+  // the philosopher cat on the road between your hostel and the mess
+  { id: 'cat_kaapi', name: 'Professor Kaapi', kind: 'cat', sheet: 'cat_tabby', lines: [], talk: kaapiTalk, home: 'door_h4' },
   ...humans.map(([id, name, sheet]) => ({ id, name, kind: 'human' as const, sheet, lines: STUDENT_LINES })),
   ...cats.map(([name, sheet], i) => ({ id: `cat_${String(i + 1).padStart(2, '0')}`, name, kind: 'cat' as const, sheet, lines: CAT_LINES })),
   ...dogs.map(([name, sheet], i) => ({ id: `dog_${i + 1}`, name, kind: 'dog' as const, sheet, lines: DOG_LINES })),

@@ -20,6 +20,8 @@ export class Wanderer {
   private facing: Facing;
   private state: State = 'idle';
   private until = 0; // time the current state ends
+  /** If set, never wanders further than LEASH tiles from here. */
+  home: { x: number; y: number } | null = null;
 
   constructor(scene: Phaser.Scene, readonly def: ResidentDef, x: number, y: number, private readonly ground: Phaser.Tilemaps.TilemapLayer) {
     ensureAnims(scene, def.sheet);
@@ -34,7 +36,7 @@ export class Wanderer {
       .setDepth(DEPTH.dialogue - 1)
       .setVisible(false);
     // Start a cat already napping sometimes, so the campus feels lived in.
-    if (def.kind === 'cat' && Math.random() < 0.35) this.enter('sleep', 0);
+    if (def.kind === 'cat' && !def.home && Math.random() < 0.35) this.enter('sleep', 0);
   }
 
   get present(): boolean {
@@ -101,6 +103,10 @@ export class Wanderer {
   private canStep(f: Facing): boolean {
     const [dx, dy] = DIRS[f];
     const feetY = this.sprite.y + 6;
+    if (this.home) {
+      const nx = this.sprite.x + dx * TILE, ny = this.sprite.y + dy * TILE;
+      if (Math.hypot(nx - this.home.x, ny - this.home.y) > TILE * 4) return false;
+    }
     for (const k of [1, 2]) {
       const t = this.ground.getTileAtWorldXY(this.sprite.x + dx * TILE * k * 0.75, feetY + dy * TILE * k * 0.75);
       if (!t) return false;

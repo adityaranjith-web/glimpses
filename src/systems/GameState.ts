@@ -2,13 +2,20 @@ import Phaser from 'phaser';
 import { CLOCK } from '../config';
 
 export type Phase = 'day' | 'night';
-export type TaskState = 'none' | 'active' | 'hasFile' | 'done' | 'goToRoom';
+export type TaskState = 'none' | 'active' | 'hasFile' | 'done' | 'goToRoom' | 'takeBath' | 'goToMess';
+
+// The game starts on a Friday night (Day 1). Classes start Monday (Day 4), when the students come back.
+const WEEKDAYS = ['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
+export const weekday = (day: number) => WEEKDAYS[(((day - 1) % 7) + 7) % 7];
+export const dayLabel = (day: number) => `${weekday(day)} Day ${day}`;
+export const STUDENTS_BACK_DAY = 4;
 
 // Global game state that survives scene changes (Game <-> Interior). One instance, below.
 class GameState {
   readonly events = new Phaser.Events.EventEmitter();
 
   day = 1;
+  slot = 1; // which save slot this game saves into (kept across reset)
   minutes = CLOCK.startMinutes;
   paused = false; // clock stops (e.g. during the dawn sequence)
   inputLocked = false; // player can't move (dialogue, cutscenes)

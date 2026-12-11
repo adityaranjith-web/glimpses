@@ -16,8 +16,9 @@ export function stopPlay(scene: Phaser.Scene): void {
 }
 
 /** A new game: the intro cutscene, then you arrive at the Main Gate at 11:40 PM (the arrival night). */
-export function startNewGame(scene: Phaser.Scene): void {
+export function startNewGame(scene: Phaser.Scene, slot: number): void {
   gameState.reset();
+  gameState.slot = slot;
   gameState.skipTo(23 * 60 + 40, 1);
   gameState.flags.arrivalNight = true;
   scene.scene.start(SCENE.Cutscene, { id: 'intro', next: { scene: SCENE.Game } });
