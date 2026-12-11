@@ -10,10 +10,10 @@ import { buildMap } from '../systems/MapVisuals';
 import { Particles } from '../systems/Particles';
 import type { TileAnimator } from '../systems/TileAnimator';
 import { DialogueBox } from '../ui/DialogueBox';
-import { Minimap } from '../ui/Minimap';
+import { CampusMap } from '../ui/CampusMap';
 import { Prompt } from '../ui/Prompt';
 import { Chaser } from '../entities/Chaser';
-import { CAMPUS_MAP, DEBUG, DEPTH, Facing, SCENE, TILE, propKey } from '../config';
+import { CAMPUS_MAP, DEPTH, Facing, SCENE, TILE, propKey } from '../config';
 import { saveGame } from '../systems/SaveSystem';
 import { ArrivalNight } from '../systems/ArrivalNight';
 
@@ -35,7 +35,7 @@ export class GameScene extends Phaser.Scene {
   private lighting!: Lighting;
   private particles!: Particles;
   private animator!: TileAnimator;
-  private minimap?: Minimap;
+  private campusMap!: CampusMap;
   private dialogue!: DialogueBox;
   private npcs: Npc[] = [];
   private wanderers: Wanderer[] = [];
@@ -119,6 +119,11 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.chaser = new Chaser(this, ground, this.player.sprite);
+    this.campusMap = new CampusMap(
+      this,
+      () => ({ x: this.player.sprite.x, y: this.player.sprite.y, facing: this.player.facing }),
+      () => [this.chaser.position].filter((p): p is { x: number; y: number } => !!p),
+    );
     this.prompt = new Prompt(this);
     this.dialogue = new DialogueBox(this);
     this.arrival = new ArrivalNight(this, this.dialogue, this.player.sprite, ground, { x: start?.x ?? 0, y: start?.y ?? 0 });
@@ -133,11 +138,6 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
     this.cameras.main.startFollow(this.player.sprite, true);
     this.cameras.main.fadeIn(200);
-
-    if (DEBUG) {
-      this.minimap = new Minimap(this, map, this.player.sprite);
-      kb.on('keydown-M', () => this.minimap!.toggle());
-    }
   }
 
   private enter(door: Phaser.Types.Tilemaps.TiledObject): void {
@@ -277,7 +277,7 @@ export class GameScene extends Phaser.Scene {
 
     this.player.update();
     this.lighting.setFacing(this.player.facing);
-    this.minimap?.update();
+    this.campusMap.update(time);
 
     // Talking: E / Space
     const pressed = this.talkKeys.some((k) => Phaser.Input.Keyboard.JustDown(k));

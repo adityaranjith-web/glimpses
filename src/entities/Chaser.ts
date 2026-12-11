@@ -41,6 +41,11 @@ export class Chaser {
     this.nextVisit = scene.time.now + 20000; // never right after you step outside
   }
 
+  /** Where it is, while it is out (for the map). */
+  get position(): { x: number; y: number } | null {
+    return this.mode === 'watching' || this.mode === 'chasing' ? { x: this.sprite.x, y: this.sprite.y } : null;
+  }
+
   get active(): boolean {
     return this.mode !== 'gone';
   }

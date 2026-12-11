@@ -13,6 +13,7 @@ class GameState {
   paused = false; // clock stops (e.g. during the dawn sequence)
   inputLocked = false; // player can't move (dialogue, cutscenes)
   indoors = false; // set by the scenes; used by ambient audio
+  mapOpen = false; // the HUD hides while the map is open
   dread = 0; // 0..1, how close something is (not saved); drives the dread audio
   task: TaskState = 'none';
 

@@ -74,6 +74,7 @@ export class HudScene extends Phaser.Scene {
 
   update(time: number, delta: number): void {
     gameState.tick(delta);
+    this.cameras.main.setVisible(!gameState.mapOpen);
 
     this.clockText.setText(`Day ${gameState.day}  ${gameState.timeText}`);
     const night = gameState.isNight;

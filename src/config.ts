@@ -6,7 +6,7 @@ export const TILE = 16;
 // Keep in sync with PLAYER_SPEED in tools/generate-maps.mjs (it reports walking times).
 export const PLAYER_SPEED = 70; // px/sec
 
-// Debug helpers (minimap on M) are only available in `npm run dev`.
+// Debug helpers (T: skip to next day/night change) are only available in `npm run dev`.
 export const DEBUG = import.meta.env.DEV;
 
 export const SCENE = {

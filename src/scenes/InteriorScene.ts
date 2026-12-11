@@ -9,9 +9,13 @@ import type { InteriorStart } from '../systems/places';
 import { saveGame } from '../systems/SaveSystem';
 import type { TileAnimator } from '../systems/TileAnimator';
 import { Prompt } from '../ui/Prompt';
+import { CampusMap } from '../ui/CampusMap';
 
 const USE_DISTANCE = 26;
 const SLEEP_FROM = 20 * 60; // you can go to bed from 8 PM (or any time at night)
+
+const title0 = (map: Phaser.Tilemaps.Tilemap, fallback: string) =>
+  (map.properties as { name: string; value: string }[] | undefined)?.find((p) => p.name === 'title')?.value ?? fallback;
 
 // A small separate map (src/maps/interiors/<id>.json) for one building. Your bed (sleep, saves the
 // game) is in Hostel Block 3; TVs play floppy disks you found at night.
@@ -25,6 +29,7 @@ export class InteriorScene extends Phaser.Scene {
   private prompt!: Prompt;
   private useKeys!: Phaser.Input.Keyboard.Key[];
   private furniture: BuiltMap['propList'] = [];
+  private campusMap!: CampusMap;
 
   constructor() {
     super(SCENE.Interior);
@@ -70,6 +75,8 @@ export class InteriorScene extends Phaser.Scene {
     this.lighting = new Lighting(this, this.player.sprite, this.player.facing, lights, false);
     this.particles = new Particles(this, [], false);
     this.prompt = new Prompt(this);
+    // Indoors the map shows you at this building's door; nothing hunts you inside.
+    this.campusMap = new CampusMap(this, () => ({ x: this.info.returnX, y: this.info.returnY, facing: this.player.facing }), () => [], title0(map, this.info.title));
     const kb = this.input.keyboard!;
     this.useKeys = [kb.addKey('E'), kb.addKey('SPACE')];
 
@@ -135,6 +142,7 @@ export class InteriorScene extends Phaser.Scene {
     this.particles.update(time, delta);
     this.player.update();
     this.lighting.setFacing(this.player.facing);
+    this.campusMap.update(time);
 
     const f = gameState.inputLocked ? undefined : this.near();
     if (f) this.prompt.show(f.x + f.w / 2, f.y - f.h - 2, f.name === 'bed' ? 'Sleep' : 'Insert disk');

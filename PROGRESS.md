@@ -15,7 +15,6 @@
   classroom, hall, gate house). Doors fade into an Interior scene and back out to the same door.
 - Walking time from the Main Gate start to the far-west Hostel Complex door: about 67 s at 70 px/s
   (Hostel Block 1: 64 s). The generator prints all door times.
-- Debug minimap on **M** (dev builds only): whole map, zone names and player position.
 - `tools/generate-maps.mjs` (`npm run gen:maps`) builds the tileset, campus and interiors.
 
 - Day/night system:
@@ -74,6 +73,10 @@
   Sneha by the gate road -> the Karadi legend cutscene -> "Go to your room" -> sleep -> Day 2. Cutscene engine:
   `CutsceneScene` (pixel pictures + dialogue, Esc skips), script in `src/data/cutscenes.ts`. No chaser on the
   arrival night.
+- Campus map on **M** for players (`src/ui/CampusMap.ts`): zoomed view (3 px per tile, building names,
+  street lamps, doors) centred on you with your facing, or the whole-campus overview with zone names (Z).
+  A ring shows the danger range (18 tiles); the night thing shows as a blinking diamond only inside it.
+  Indoors it shows you at the building's door. Opening it stops you moving; the clock keeps running.
 
 ## Notes
 - The map generator is a one-off bootstrap: it OVERWRITES `src/maps/` (not assets/). Once you edit in Tiled, don't re-run it.
@@ -86,7 +89,6 @@
 - No external assets yet; CREDITS.md will be created when the first one is added.
 
 ## Next
-- Detailed map (M): exact position, nearby enemies within a range, available to players (not just dev).
 - Sneha's own sprite; decide whether the chaser is the Karadi and add washroom hunts.
 - Night rules notice (the Caretaker's rules) and what breaking them does.
 - Integer-only (pixel-perfect) scaling instead of FIT.
