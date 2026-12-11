@@ -15,6 +15,7 @@ import { Prompt } from '../ui/Prompt';
 import { Chaser } from '../entities/Chaser';
 import { CAMPUS_MAP, DEBUG, DEPTH, Facing, SCENE, TILE, propKey } from '../config';
 import { saveGame } from '../systems/SaveSystem';
+import { ArrivalNight } from '../systems/ArrivalNight';
 
 interface SpawnData {
   spawnX?: number;
@@ -41,6 +42,7 @@ export class GameScene extends Phaser.Scene {
   private fileItem?: Phaser.GameObjects.Rectangle;
   private talkKeys!: Phaser.Input.Keyboard.Key[];
   private chaser!: Chaser;
+  private arrival!: ArrivalNight;
   private prompt!: Prompt;
   private benches: { x: number; y: number }[] = []; // seat centres
   private resting: { x: number; y: number } | null = null;
@@ -119,6 +121,7 @@ export class GameScene extends Phaser.Scene {
     this.chaser = new Chaser(this, ground, this.player.sprite);
     this.prompt = new Prompt(this);
     this.dialogue = new DialogueBox(this);
+    this.arrival = new ArrivalNight(this, this.dialogue, this.player.sprite, ground, { x: start?.x ?? 0, y: start?.y ?? 0 });
     const kb = this.input.keyboard!;
     this.talkKeys = [kb.addKey('E'), kb.addKey('SPACE')];
 
@@ -257,6 +260,7 @@ export class GameScene extends Phaser.Scene {
     this.fileItem?.setVisible(gameState.task === 'active');
     for (const f of this.floppies) f.img.setVisible(!day);
     this.chaser.update(time);
+    this.arrival.update();
 
     // At night the cats stop and watch you.
     for (const w of this.wanderers) {

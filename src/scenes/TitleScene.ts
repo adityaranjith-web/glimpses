@@ -23,9 +23,12 @@ export class TitleScene extends Phaser.Scene {
     this.tweens.add({ targets: prompt, alpha: 0.35, duration: 900, yoyo: true, repeat: -1 });
 
     const kb = this.input.keyboard!;
+    // New game: the intro cutscene, then you arrive at the Main Gate at 11:40 PM (the arrival night).
     const newGame = () => {
-      gameState.reset(); // Day 1, 8:00 AM at the Main Gate
-      this.scene.start(SCENE.Game);
+      gameState.reset();
+      gameState.skipTo(23 * 60 + 40, 1);
+      gameState.flags.arrivalNight = true;
+      this.scene.start(SCENE.Cutscene, { id: 'intro', next: { scene: SCENE.Game } });
     };
     kb.once('keydown-ENTER', () => {
       if (!save) return newGame();

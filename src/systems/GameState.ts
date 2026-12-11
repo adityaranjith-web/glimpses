@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CLOCK } from '../config';
 
 export type Phase = 'day' | 'night';
-export type TaskState = 'none' | 'active' | 'hasFile' | 'done';
+export type TaskState = 'none' | 'active' | 'hasFile' | 'done' | 'goToRoom';
 
 // Global game state that survives scene changes (Game <-> Interior). One instance, below.
 class GameState {

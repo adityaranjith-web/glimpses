@@ -15,6 +15,7 @@ const TASK_TEXT = {
   active: "Task: find Moss's file (Academic courtyard)",
   hasFile: 'Task: bring the file back to Moss',
   done: '',
+  goToRoom: 'Go to your room: Hostel Block 3',
 } as const;
 
 // Runs on top of the Game and Interior scenes: ticks the clock, draws the HUD (clock, health, task,
@@ -159,9 +160,16 @@ export class HudScene extends Phaser.Scene {
   private dawnSequence(): void {
     const night = gameState.day;
     this.blackScreen([`5:00 AM\nYou survived Night ${night}`, `Day ${night + 1}`], () => {
+      this.endArrivalNight();
       gameState.day += 1;
       void saveGame();
     });
+  }
+
+  // The first night (arrival) ends when you sleep or reach dawn: the normal days begin.
+  private endArrivalNight(): void {
+    delete gameState.flags.arrivalNight;
+    if (gameState.task === 'goToRoom') gameState.task = 'none';
   }
 
   // Your bed (after 8 PM): sleep until 7 AM. Saves the game.
@@ -170,6 +178,7 @@ export class HudScene extends Phaser.Scene {
     const lines = night ? ['You sleep.', `Night ${gameState.day} passes.`] : ['You sleep.'];
     lines.push(`Day ${gameState.day + 1}`);
     this.blackScreen(lines, () => {
+      this.endArrivalNight();
       gameState.skipTo(7 * 60, gameState.day + 1);
       gameState.heal(gameState.maxHealth);
       void saveGame();

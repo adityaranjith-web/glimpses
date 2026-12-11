@@ -49,6 +49,7 @@ export class Chaser {
     // Only at night, from 11:30 PM to 4:30 AM, outdoors.
     const m = gameState.minutes;
     const deepNight = m >= 23 * 60 + 30 || m < 4 * 60 + 30;
+    if (gameState.flags.arrivalNight) return; // the arrival night is quiet
     if (this.mode === 'gone') {
       gameState.dread = Math.max(0, gameState.dread - 0.01);
       if (deepNight && !gameState.paused && time >= this.nextVisit) this.appear(time);

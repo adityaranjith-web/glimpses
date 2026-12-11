@@ -54,6 +54,8 @@ export const NPCS: Record<string, NpcDef> = {
           };
         case 'done':
           return { pages: ['I am submitting it right now.', '...after a short nap.'] };
+        default:
+          return { pages: ['Long night? Go to sleep. We can talk tomorrow.'] };
       }
     },
   },

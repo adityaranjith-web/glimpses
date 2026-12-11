@@ -7,6 +7,7 @@ import { GameScene } from './scenes/GameScene';
 import { InteriorScene } from './scenes/InteriorScene';
 import { HudScene } from './scenes/HudScene';
 import { TapeScene } from './scenes/TapeScene';
+import { CutsceneScene } from './scenes/CutsceneScene';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -24,7 +25,7 @@ const game = new Phaser.Game({
     default: 'arcade',
     arcade: { gravity: { x: 0, y: 0 }, debug: false }, // top-down: no gravity
   },
-  scene: [BootScene, TitleScene, GameScene, InteriorScene, HudScene, TapeScene],
+  scene: [BootScene, TitleScene, GameScene, InteriorScene, HudScene, TapeScene, CutsceneScene],
 });
 
 // Dev-only handle for debugging in the browser console.

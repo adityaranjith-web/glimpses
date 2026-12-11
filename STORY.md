@@ -32,6 +32,24 @@ the ring building, but nobody lit them. The player walks in and is in **the othe
 
 ---
 
+## 1b. Opening sequence (agreed 2026-12-11, overrides the setup above where they differ)
+
+- **The player is Arun.** He comes back to campus after a long Diwali break (not three days early). He is
+  avoiding a question from home: his results came three weeks ago and he has told Amma they are "still coming".
+- **New game** plays the intro (src/data/cutscenes.ts, `intro`): title cards, the bus ride to Chennai (Amma's
+  call), the cab to campus at night (the driver's cousin "worked there once, housekeeping, night shift"), checking
+  in at the Main Gate at 11:40 PM (the guard: "use the washroom in your own block, not the common one").
+- **The arrival night:** Arun meets **Sneha** by the gate road. He doesn't remember her in his batch ("Nobody
+  does"). She tells him the legend of **the Karadi** (`legend`): a night-shift housekeeper from the village found
+  a teddy bear in the common washroom of the old block, its back stitched with sigils; he touched one (an X with a
+  line from its centre that curls right, like a fishing rod) and choked on the floor. The bear was gone; the head
+  became his head. If you are alone in an empty washroom at night, he follows you "until you're not alone
+  anymore". She walks off into the dark. Task: go to your room (Hostel Block 3) and sleep. Day 2 begins.
+- **Name:** "the Karadi" (Tamil for bear; what the old staff call him) replaces the working name "TeddyMan".
+  Change `MONSTER_NAME` and the lines in src/data/cutscenes.ts to rename.
+- **Open questions:** is Sneha Meera (section 3), or a new character, or the scratched-out student? Is the night
+  chaser the Karadi, and should washrooms be where he hunts? Sneha currently uses a placeholder sprite.
+
 ## 2. Tone rules (always follow)
 
 - **The horror lives in the empty campus and in the entity, never in the festival or in religious imagery.** Diyas,
