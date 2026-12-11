@@ -25,7 +25,7 @@
 - Never use names, characters, sprites, sounds, music, fonts, quotes or signature UI from FNAF, Undertale, Inscryption or any other game.
 - No real institution logos, no "Great Lakes" text, no real people (faculty, staff, students) as characters.
 - No security details: no CCTV positions, guard routes or real side gates.
-- Only use assets that are original, or CC0 / OFL licensed. Log every external asset with its source and licence in CREDITS.md.
+- Only use assets that are original, CC0 / OFL licensed, or (for audio only) under the Pixabay Content License. Log every external asset with its source and licence in CREDITS.md.
 
 ## Tech
 - Phaser (latest stable) + Vite + TypeScript.

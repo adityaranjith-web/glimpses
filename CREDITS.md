@@ -1,6 +1,6 @@
 # Credits
 
-Every external asset, with source and licence (CLAUDE.md: original, CC0 or OFL only).
+Every external asset, with source and licence (CLAUDE.md: original, CC0, OFL, or Pixabay Content License for audio).
 
 | Asset | Used in | Source | Licence |
 |---|---|---|---|
